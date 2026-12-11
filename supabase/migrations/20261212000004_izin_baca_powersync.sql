@@ -1,10 +1,3 @@
-# Izin baca PowerSync untuk tabel baru
-
-Dibuat dari commit HEAD~1 sampai a3f31e4. Upload file ini ke akar repo; workflow
-"Terapkan update.md" menerapkannya, menggambar ulang maskot, lalu menjalankan build.
-
-### `supabase/migrations/20261212000004_izin_baca_powersync.sql`
-```sql
 -- =====================================================================
 -- PowerSync membaca tabel lewat role powersync_role (dibuat manual dari
 -- supabase/manual/powersync_role.sql). Izin bawaan di file itu hanya berlaku
@@ -24,4 +17,3 @@ begin
   end if;
 end;
 $$;
-```
