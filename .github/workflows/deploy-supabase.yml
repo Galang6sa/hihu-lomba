@@ -53,5 +53,5 @@ jobs:
           done
       - run: supabase link --project-ref "$SUPABASE_PROJECT_REF"
       - name: Daftar migration yang akan diterapkan
-        run: supabase db push --dry-run
-      - run: supabase db push
+        run: supabase db push --dry-run --remote
+      - run: supabase db push --remote
