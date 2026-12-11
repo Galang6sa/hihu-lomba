@@ -18,25 +18,57 @@ edit kode (github.dev / Codespaces / laptop) ──push ke main──▶ GitHub 
 HP anggota ◀── banner "Versi baru tersedia" ◀── app mengecek rilis terbaru di GitHub
 ```
 
+- **Update dari Claude**: upload satu file `update.md` ke akar repo (lihat bagian berikut). Itu saja.
 - **Edit di browser**: buka repo lalu tekan `.` (titik) untuk github.dev, edit, commit ke `main`. Build jalan otomatis.
 - **Butuh terminal** (mis. membuat keystore): Code > Codespaces > Create codespace.
 - **Lihat hasil build**: tab **Actions**. APK ada di halaman run (Artifacts) dan, jika keystore sudah diatur, di **Releases**.
 - **Update di HP**: app memeriksa rilis terbaru saat dibuka dan menampilkan banner **Unduh**. Memasang APK tetap disetujui manual oleh pemilik HP (aturan Android).
 
+## Update lewat satu file `update.md`
+
+Perubahan dari Claude dikirim sebagai satu file `update.md` berisi file-file lengkap.
+
+1. Di halaman repo: **Add file > Upload files**, seret `update.md`, lalu **Commit changes** ke `main`.
+2. Workflow **Terapkan update.md** menulis semua file, membuang `update.md`, menggambar ulang maskot dan ikon,
+   lalu membuat commit dari **hihu-bot**.
+3. Workflow itu lalu menjalankan **Build Android** (dan **Tes database** jika ada perubahan database).
+   APK baru muncul di Releases seperti biasa.
+
+Catatan:
+
+- Terapkan update **berurutan** dan tunggu yang sebelumnya selesai.
+- File di `.github/` tidak bisa diubah lewat `update.md` (aturan GitHub untuk bot). Jika ada perubahan workflow,
+  Claude akan memberikannya terpisah untuk diubah manual.
+- `update.md` juga bisa berisi file biner (base64) dan file yang dihapus. Formatnya dijelaskan di `tool/apply_update.py`.
+- Membuat `update.md` sendiri dari commit tertentu: `python3 tool/make_update.py <commit-dasar>`.
+
+## Trio maskot dan ikon app
+
+App memakai tiga maskot: Semi (semanggi biru, tab Tim), Heksa (segi enam lime, tab Hari ini dan catatan), dan Koko
+(kartu coral, tab Lomba dan isi card). Mereka kumpul di layar masuk dan saat card juara atau finalis.
+Pembagiannya ada di [docs/desain.md](docs/desain.md).
+
+Ikon app bisa diganti di `tool/mascot.py`: `IKON_APP = "semi"`, `"heksa"`, `"koko"`, atau `"trio"`, lalu commit.
+Workflow **Terapkan update.md** menggambar ulang ikon dan pratinjaunya, lalu menjalankan build.
+
 ## Isi repo
 
 | Folder / file | Isi |
 | --- | --- |
-| `.github/workflows/` | `android.yml` (build + rilis APK), `database.yml` (tes DB), `deploy-supabase.yml` (deploy manual) |
+| `.github/workflows/` | `android.yml` (build + rilis APK), `update.yml` (terapkan update.md), `database.yml` (tes DB), `deploy-supabase.yml` (deploy manual) |
 | `tool/patch_android.py` | Menyesuaikan `android/` hasil `flutter create` (izin internet, terima share dari WA, nama app, minSdk) |
 | `tool/buat_keystore.sh` | Membuat keystore rilis sekali saja + menampilkan SHA-1 untuk Google Sign-In |
+| `tool/mascot.py` | Sumber trio maskot dan ikon app: menulis `lib/ui/mascot_data.dart`, `assets/launcher/`, dan `docs/gambar/` |
+| `tool/apply_update.py`, `tool/make_update.py` | Menerapkan dan membuat `update.md` |
+| `assets/` | Font Plus Jakarta Sans (OFL) dan ikon launcher Android |
+| `docs/desain.md` | Warna, huruf, maskot, dan penerapan 30 Laws of UX |
 | `supabase/migrations/` | Skema database, RLS, trigger, fungsi RPC, bucket file, publication PowerSync |
 | `supabase/manual/powersync_role.sql` | Role database untuk PowerSync (berisi password, dijalankan manual, **tidak** lewat CI) |
 | `supabase/tests/` | Tes izin akses di Postgres lokal + pembanding aturan sinkron vs RLS |
 | `powersync/sync-config.yaml` | Aturan sinkron PowerSync (Sync Streams) |
 | `lib/data/` | Skema lokal, koneksi Supabase/PowerSync, semua akses data (`repositories.dart`) |
 | `lib/domain/` | Template per jenis lomba (kategori, tahapan, persyaratan, berkas), label, progres |
-| `lib/ui/` | Layar: login, Hari ini, Tim, Card (Ringkasan, To-do, Catatan), Simpan dari WA |
+| `lib/ui/` | Design system (`theme.dart`, `kit.dart`, `mascot.dart`) dan layar: masuk, Hari ini, Lomba, Tim, Card, Simpan dari WA |
 | `lib/update/` | Cek versi baru di GitHub Releases |
 | `test/` | Tes logika (progres, template) |
 
@@ -44,6 +76,8 @@ Folder `android/` tidak disimpan di repo; dibuat ulang oleh workflow setiap buil
 commit folder `android/` sendiri, workflow tetap memakainya dan hanya menjalankan `patch_android.py`.
 
 ## Yang sudah jalan di versi ini
+
+- Tampilan baru: trio maskot, ikon app, mode gelap otomatis, tiga tab (Hari ini, Lomba, Tim) dengan tombol + (lihat [docs/desain.md](docs/desain.md))
 
 - Login Google (Gmail pribadi), sesi tetap tersimpan dan tahan offline
 - Buat tim, gabung dengan kode 6 karakter, keluar tim, ganti peran, keluarkan anggota

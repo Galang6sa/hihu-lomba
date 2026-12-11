@@ -2,100 +2,518 @@ import 'package:flutter/material.dart';
 
 import '../data/repositories.dart';
 import '../domain/labels.dart';
-import '../domain/templates.dart';
-import 'card_screen.dart';
+import '../update/update_check.dart';
+import 'flows.dart';
+import 'kit.dart';
+import 'mascot.dart';
+import 'parts.dart';
+import 'theme.dart';
+import 'visuals.dart';
 import 'widgets.dart';
 
-/// Beranda: tugasku dan deadline terdekat dari semua tim, plus card yang di-pin.
-class TodayScreen extends StatelessWidget {
-  const TodayScreen({super.key});
+/// Beranda "Hari ini": satu kalimat ringkasan dulu (yang paling penting di
+/// posisi pertama, Serial Position Effect), lalu tugasku, deadline, dan card
+/// yang di-pin. Setiap bagian dibatasi supaya mudah dipindai (Miller's Law).
+class TodayScreen extends StatefulWidget {
+  const TodayScreen({
+    super.key,
+    required this.update,
+    required this.onUpdate,
+    required this.onDismissUpdate,
+    required this.onProfile,
+  });
 
-  void _openCard(BuildContext context, String cardId) {
-    Navigator.push(context, MaterialPageRoute(builder: (_) => CardScreen(cardId: cardId)));
+  final AvailableUpdate? update;
+  final ValueChanged<AvailableUpdate> onUpdate;
+  final VoidCallback onDismissUpdate;
+  final VoidCallback onProfile;
+
+  @override
+  State<TodayScreen> createState() => _TodayScreenState();
+}
+
+class _TodayScreenState extends State<TodayScreen> {
+  static const _taskLimit = 5;
+  bool _allTasks = false;
+
+  Future<void> _toggle(Map<String, dynamic> task, bool done, int openCount) async {
+    final id = task['id'] as String;
+    final ok = await runAction(context, () => taskRepo.setDone(id, done));
+    if (!ok || !mounted || !done) return;
+    if (openCount == 1) {
+      // Tugas terakhir beres: momen puncak dirayakan (Peak-End Rule).
+      await showCelebration(context,
+          title: 'Semua beres!', message: 'Tidak ada tugas terbuka lagi untukmu. Mantap.', who: Cast.heksa);
+    } else {
+      showMessage(context, 'Tugas selesai', actionLabel: 'Batal', onAction: () => taskRepo.setDone(id, false));
+    }
   }
 
   @override
   Widget build(BuildContext context) {
-    return ListView(
-      padding: const EdgeInsets.only(bottom: 24),
-      children: [
-        const SectionHeader('Tugasku'),
-        Live<Rows>(
-          stream: todayRepo.watchMyOpenTasks,
-          builder: (context, rows) {
-            if (rows.isEmpty) return const EmptyHint('Tidak ada tugas terbuka untukmu.');
-            return Column(
-              children: [
-                for (final t in rows)
-                  ListTile(
-                    leading: const Icon(Icons.check_box_outline_blank),
-                    title: Text(t['title'] as String),
-                    subtitle: Text('${t['card_title']} · ${t['team_name'] ?? ''}'),
-                    trailing: _DueChip(parseTime(t['due_at'])),
-                    onTap: () => _openCard(context, t['card_id'] as String),
-                  ),
-              ],
-            );
-          },
-        ),
-        const SectionHeader('Deadline terdekat'),
-        Live<Rows>(
-          stream: todayRepo.watchUpcomingStages,
-          builder: (context, rows) {
-            if (rows.isEmpty) return const EmptyHint('Belum ada tahapan lomba yang bertanggal.');
-            return Column(
-              children: [
-                for (final s in rows)
-                  ListTile(
-                    leading: const Icon(Icons.flag_outlined),
-                    title: Text(s['title'] as String),
-                    subtitle: Text(s['card_title'] as String? ?? ''),
-                    trailing: _DueChip(parseTime(s['due_at'])),
-                    onTap: () => _openCard(context, s['card_id'] as String),
-                  ),
-              ],
-            );
-          },
-        ),
-        const SectionHeader('Card yang di-pin'),
-        Live<Rows>(
-          stream: todayRepo.watchPinnedCards,
-          builder: (context, rows) {
-            if (rows.isEmpty) return const EmptyHint('Pin card lomba yang sedang jalan supaya muncul di sini.');
-            return Column(
-              children: [
-                for (final c in rows)
-                  ListTile(
-                    leading: const Icon(Icons.push_pin_outlined),
-                    title: Text(c['title'] as String),
-                    subtitle: Text(
-                      '${cardKindLabels[c['kind']] ?? ''} · ${cardStatusLabels[c['status']] ?? ''} · ${c['team_name'] ?? ''}',
+    final update = widget.update;
+    return SafeArea(
+      bottom: false,
+      child: AppearScope(
+        child: Live<String?>(
+          stream: todayRepo.watchMyName,
+          builder: (context, name) => Live<Rows>(
+            stream: todayRepo.watchMyOpenTasks,
+            builder: (context, tasks) => Live<Rows>(
+              stream: todayRepo.watchUpcomingStages,
+              builder: (context, stages) {
+                final shown = _allTasks ? tasks : tasks.take(_taskLimit).toList();
+                return ListView(
+                  padding: const EdgeInsets.fromLTRB(hPage, 8, hPage, hNavClearance),
+                  children: [
+                    Appear(index: 0, child: _Header(name: name, onProfile: widget.onProfile)),
+                    if (update != null) ...[
+                      const SizedBox(height: 16),
+                      _UpdateCard(
+                        update: update,
+                        onUpdate: () => widget.onUpdate(update),
+                        onDismiss: widget.onDismissUpdate,
+                      ),
+                    ],
+                    const _RejectedCard(),
+                    const SizedBox(height: 16),
+                    Appear(index: 1, child: _Hero(name: name, tasks: tasks, stages: stages)),
+                    Appear(
+                      index: 2,
+                      child: SectionTitle(
+                        'Tugasku',
+                        count: tasks.isEmpty ? null : tasks.length,
+                        action: tasks.length > _taskLimit ? (_allTasks ? 'Ringkas' : 'Semua') : null,
+                        onAction: () => setState(() => _allTasks = !_allTasks),
+                      ),
                     ),
-                    onTap: () => _openCard(context, c['id'] as String),
-                  ),
-              ],
-            );
-          },
+                    if (tasks.isEmpty)
+                      const Appear(
+                        index: 3,
+                        child: EmptyState(
+                          compact: true,
+                          pose: Pose.senang,
+                          who: Cast.heksa,
+                          title: 'Tidak ada tugas terbuka',
+                          message: 'Tugas yang ditugaskan ke kamu muncul di sini, dari semua tim.',
+                        ),
+                      )
+                    else
+                      Appear(
+                        index: 3,
+                        child: FlatCard(
+                          padding: const EdgeInsets.fromLTRB(6, 6, 14, 6),
+                          child: Column(children: [
+                            for (var i = 0; i < shown.length; i++) ...[
+                              if (i > 0) Divider(height: 1, indent: 52, color: context.hc.line),
+                              _myTaskRow(shown[i], tasks.length),
+                            ],
+                          ]),
+                        ),
+                      ),
+                    if (!_allTasks && tasks.length > _taskLimit)
+                      Padding(
+                        padding: const EdgeInsets.only(top: 8),
+                        child: Text(
+                          '+${tasks.length - _taskLimit} tugas lain',
+                          textAlign: TextAlign.center,
+                          style: context.tt.bodySmall?.copyWith(color: context.hc.ink3),
+                        ),
+                      ),
+                    Appear(index: 4, child: const SectionTitle('Deadline terdekat')),
+                    Appear(index: 5, child: _Deadlines(stages: stages)),
+                    Appear(index: 6, child: const SectionTitle('Di-pin')),
+                    const Appear(index: 7, child: _Pinned()),
+                  ],
+                );
+              },
+            ),
+          ),
         ),
+      ),
+    );
+  }
+
+  Widget _myTaskRow(Map<String, dynamic> t, int openCount) {
+    final needs = asInt(t['requires_attachment']) == 1;
+    return TaskRow(
+      title: t['title'] as String? ?? '',
+      done: false,
+      needsAttachment: needs,
+      onToggle: (v) => _toggle(t, v, openCount),
+      onAttach: () => attachLinkFlow(
+        context,
+        cardId: t['card_id'] as String,
+        teamId: t['team_id'] as String,
+        taskId: t['id'] as String,
+        title: t['title'] as String? ?? '',
+      ),
+      onTap: () => openCard(context, t['card_id'] as String),
+      meta: [
+        Text(
+          t['card_title'] as String? ?? '',
+          maxLines: 1,
+          overflow: TextOverflow.ellipsis,
+          style: context.tt.bodySmall?.copyWith(color: context.hc.ink3),
+        ),
+        if (parseTime(t['due_at']) != null) dueTag(parseTime(t['due_at'])),
       ],
     );
   }
 }
 
-class _DueChip extends StatelessWidget {
-  const _DueChip(this.due);
+class _Header extends StatelessWidget {
+  const _Header({required this.name, required this.onProfile});
 
-  final DateTime? due;
+  final String? name;
+  final VoidCallback onProfile;
 
   @override
   Widget build(BuildContext context) {
-    final due = this.due;
-    if (due == null) return const SizedBox.shrink();
-    final isLate = due.isBefore(DateTime.now());
-    final scheme = Theme.of(context).colorScheme;
-    return Text(
-      relativeDays(due),
-      style: TextStyle(color: isLate ? scheme.error : scheme.onSurfaceVariant),
+    final hc = context.hc;
+    final now = DateTime.now();
+    return Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+      Row(children: [
+        Expanded(child: Text('Hari ini', style: context.tt.displayLarge)),
+        Tooltip(
+          message: 'Akun',
+          child: Pressable(
+            onTap: onProfile,
+            semanticLabel: 'Akun dan keluar',
+            child: Avatar(name, size: 48),
+          ),
+        ),
+      ]),
+      const SizedBox(height: 6),
+      Row(children: [
+        Dot(hc.tone(Tone.coral).strong),
+        const SizedBox(width: 8),
+        Expanded(child: Text(longDate(now), style: context.tt.titleSmall?.copyWith(color: hc.ink2))),
+        const SyncChip(),
+      ]),
+    ]);
+  }
+}
+
+/// Kartu jangkar gelap: satu kalimat yang merangkum hari ini (Chunking +
+/// Selective Attention). Bagian penting ditulis terang, sisanya redup.
+class _Hero extends StatelessWidget {
+  const _Hero({required this.name, required this.tasks, required this.stages});
+
+  final String? name;
+  final Rows tasks;
+  final Rows stages;
+
+  @override
+  Widget build(BuildContext context) {
+    final hc = context.hc;
+    final first = (name ?? '').trim().split(' ').first;
+    final now = DateTime.now();
+    final open = tasks.length;
+    final overdue = tasks.where((t) {
+      final due = parseTime(t['due_at']);
+      return due != null && due.isBefore(now);
+    }).length;
+    final next = stages.isEmpty ? null : stages.first;
+    final nextDue = next == null ? null : parseTime(next['due_at']);
+
+    final coral = hc.tone(Tone.coral).strong;
+    TextSpan plain(String s) => TextSpan(text: s);
+    TextSpan hi(String s, [Color? color]) =>
+        TextSpan(text: s, style: TextStyle(color: color ?? hc.onAnchor, fontWeight: FontWeight.w800));
+
+    final spans = <InlineSpan>[hi(first.isEmpty ? 'Hai! ' : 'Hai, $first! ')];
+    if (open == 0 && next == null) {
+      spans.addAll([plain('Hari ini '), hi('tidak ada tugas', Brand.lime), plain(' untukmu. Cari lomba baru, atau istirahat dulu.')]);
+    } else {
+      if (open > 0) {
+        spans.addAll([plain('Kamu punya '), hi('$open tugas', Brand.lime)]);
+        if (overdue > 0) spans.addAll([plain(', '), hi('$overdue lewat tenggat', coral)]);
+      } else {
+        spans.add(plain('Tugasmu sudah beres'));
+      }
+      if (next != null && nextDue != null) {
+        spans.addAll([
+          plain(open > 0 ? ', lalu ' : '. Berikutnya '),
+          hi(next['title'] as String? ?? 'tahap berikutnya'),
+          plain(' untuk '),
+          hi(next['card_title'] as String? ?? 'lomba'),
+          plain(' '),
+          hi(relativeDays(nextDue), nextDue.isBefore(now) ? coral : null),
+        ]);
+      }
+      spans.add(plain('.'));
+    }
+
+    final Pose pose;
+    if (open == 0 && next == null) {
+      pose = Pose.tidur;
+    } else {
+      pose = poseFor(overdue: overdue, due: nextDue, done: 0, total: open == 0 ? 0 : open);
+    }
+
+    return ClipRRect(
+      borderRadius: BorderRadius.circular(hRadius),
+      child: Container(
+        color: hc.anchor,
+        child: Stack(children: [
+          Padding(
+            padding: const EdgeInsets.fromLTRB(22, 22, 22, 26),
+            child: Padding(
+              padding: const EdgeInsets.only(right: 84),
+              child: Text.rich(
+                TextSpan(children: spans),
+                style: context.tt.headlineSmall?.copyWith(color: hc.onAnchorMuted, height: 1.35),
+              ),
+            ),
+          ),
+          Positioned(
+            right: -14,
+            bottom: -22,
+            child: Mascot(pose == Pose.normal ? Pose.halo : pose, who: Cast.heksa, size: 112, onDark: true),
+          ),
+        ]),
+      ),
+    );
+  }
+}
+
+class _Deadlines extends StatelessWidget {
+  const _Deadlines({required this.stages});
+
+  final Rows stages;
+
+  @override
+  Widget build(BuildContext context) {
+    final hc = context.hc;
+    if (stages.isEmpty) {
+      return FlatCard(
+        padding: const EdgeInsets.all(16),
+        child: Row(children: [
+          const IconTile(Icons.event_rounded, tone: Tone.blue, size: 40),
+          const SizedBox(width: 12),
+          Expanded(
+            child: Text(
+              'Belum ada tahap bertanggal. Atur tanggalnya di timeline card supaya hitung mundurnya muncul di sini.',
+              style: context.tt.bodyMedium?.copyWith(color: hc.ink2),
+            ),
+          ),
+        ]),
+      );
+    }
+    final scale = (MediaQuery.textScalerOf(context).scale(16) / 16).clamp(1.0, 1.6).toDouble();
+    final items = stages.take(8).toList();
+    return SizedBox(
+      height: 168 * scale,
+      child: ListView.separated(
+        scrollDirection: Axis.horizontal,
+        clipBehavior: Clip.none,
+        itemCount: items.length,
+        separatorBuilder: (_, __) => const SizedBox(width: 10),
+        itemBuilder: (context, i) {
+          final s = items[i];
+          final due = parseTime(s['due_at'])!;
+          final tone = dueTone(due);
+          final bg = tone == Tone.neutral ? hc.card : hc.tone(tone).strong;
+          final (big, small) = countdownParts(due);
+          return SizedBox(
+            width: 176,
+            child: FlatCard(
+              color: bg,
+              padding: const EdgeInsets.all(16),
+              onTap: () => openCard(context, s['card_id'] as String),
+              semanticLabel: '${s['title']}, ${relativeDays(due)}',
+              child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                Text(big, style: context.tt.displayMedium?.copyWith(color: onColor(bg), height: 1)),
+                if (small.isNotEmpty) Text(small, style: context.tt.labelMedium?.copyWith(color: onColor(bg).withValues(alpha: 0.7))),
+                const Spacer(),
+                Text(s['title'] as String? ?? '', maxLines: 2, overflow: TextOverflow.ellipsis, style: context.tt.titleSmall?.copyWith(color: onColor(bg))),
+                Text(
+                  s['card_title'] as String? ?? '',
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: context.tt.bodySmall?.copyWith(color: onColor(bg).withValues(alpha: 0.7)),
+                ),
+              ]),
+            ),
+          );
+        },
+      ),
+    );
+  }
+}
+
+class _Pinned extends StatelessWidget {
+  const _Pinned();
+
+  @override
+  Widget build(BuildContext context) {
+    final hc = context.hc;
+    return Live<Rows>(
+      stream: todayRepo.watchPinnedCards,
+      builder: (context, cards) {
+        if (cards.isEmpty) {
+          return FlatCard(
+            padding: const EdgeInsets.all(16),
+            child: Row(children: [
+              const IconTile(Icons.push_pin_rounded, tone: Tone.lavender, size: 40),
+              const SizedBox(width: 12),
+              Expanded(
+                child: Text(
+                  'Pin card yang sedang jalan (ikon pin di halaman card) supaya selalu ada di sini.',
+                  style: context.tt.bodyMedium?.copyWith(color: hc.ink2),
+                ),
+              ),
+            ]),
+          );
+        }
+        return TwoColumnGrid(children: [
+          for (final c in cards) _PinnedFolder(card: c),
+        ]);
+      },
+    );
+  }
+}
+
+class _PinnedFolder extends StatelessWidget {
+  const _PinnedFolder({required this.card});
+
+  final Map<String, dynamic> card;
+
+  @override
+  Widget build(BuildContext context) {
+    final hc = context.hc;
+    final kind = kindVisual(card['kind'] as String?);
+    final bg = hc.tone(kind.tone).strong;
+    final fg = onColor(bg);
+    final done = asInt(card['task_done']);
+    final total = asInt(card['task_total']);
+    final nextDue = parseTime(card['next_due']);
+    return FolderCard(
+      color: bg,
+      onTap: () => openCard(context, card['id'] as String),
+      semanticLabel: 'Buka ${card['title']}',
+      child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+        Container(
+          width: 36,
+          height: 36,
+          decoration: BoxDecoration(color: fg.withValues(alpha: 0.14), borderRadius: BorderRadius.circular(12)),
+          child: Icon(kind.icon, size: 20, color: fg),
+        ),
+        const SizedBox(height: 12),
+        Text(card['title'] as String? ?? '', maxLines: 2, overflow: TextOverflow.ellipsis, style: context.tt.titleMedium?.copyWith(color: fg)),
+        const SizedBox(height: 2),
+        Text(
+          card['next_stage'] == null
+              ? (cardStatusLabels[card['status']] ?? '')
+              : '${card['next_stage']}${nextDue == null ? '' : ' · ${relativeDays(nextDue)}'}',
+          maxLines: 2,
+          overflow: TextOverflow.ellipsis,
+          style: context.tt.bodySmall?.copyWith(color: fg.withValues(alpha: 0.75)),
+        ),
+        const Spacer(),
+        const SizedBox(height: 12),
+        ProgressSegments(done: done, total: total, fill: fg, track: fg.withValues(alpha: 0.18), height: 6),
+      ]),
+    );
+  }
+}
+
+class _UpdateCard extends StatelessWidget {
+  const _UpdateCard({required this.update, required this.onUpdate, required this.onDismiss});
+
+  final AvailableUpdate update;
+  final VoidCallback onUpdate;
+  final VoidCallback onDismiss;
+
+  @override
+  Widget build(BuildContext context) {
+    return FlatCard(
+      color: Brand.blue,
+      padding: const EdgeInsets.all(16),
+      child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+        Row(children: [
+          const IconTile(Icons.system_update_rounded, tone: Tone.lime, size: 40, strong: true),
+          const SizedBox(width: 12),
+          Expanded(
+            child: Text('Versi baru siap dipasang (${update.tag})', style: context.tt.titleSmall?.copyWith(color: Brand.white)),
+          ),
+        ]),
+        const SizedBox(height: 12),
+        Row(children: [
+          PillButton(label: 'Unduh', icon: Icons.download_rounded, kind: PillKind.accent, onPressed: onUpdate),
+          const SizedBox(width: 8),
+          PillButton(label: 'Nanti', kind: PillKind.onAnchor, onPressed: onDismiss),
+        ]),
+      ]),
+    );
+  }
+}
+
+/// Perubahan yang ditolak server (mis. dikeluarkan dari tim saat offline).
+class _RejectedCard extends StatelessWidget {
+  const _RejectedCard();
+
+  @override
+  Widget build(BuildContext context) {
+    final hc = context.hc;
+    return Live<Rows>(
+      stream: rejectedRepo.watch,
+      builder: (context, rows) {
+        if (rows.isEmpty) return const SizedBox.shrink();
+        return Padding(
+          padding: const EdgeInsets.only(top: 16),
+          child: FlatCard(
+            color: hc.tone(Tone.coral).soft,
+            padding: const EdgeInsets.fromLTRB(10, 12, 16, 14),
+            child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+              Row(children: [
+                const Mascot(Pose.panik, who: Cast.koko, size: 60),
+                const SizedBox(width: 8),
+                Expanded(
+                  child: Text(
+                    '${rows.length} perubahan ditolak server dan tidak tersimpan.',
+                    style: context.tt.titleSmall?.copyWith(color: hc.tone(Tone.coral).ink),
+                  ),
+                ),
+              ]),
+              const SizedBox(height: 10),
+              Row(children: [
+                PillButton(label: 'Lihat', kind: PillKind.soft, onPressed: () => _showDetails(context, rows)),
+                const SizedBox(width: 8),
+                PillButton(label: 'Mengerti', onPressed: rejectedRepo.clear),
+              ]),
+            ]),
+          ),
+        );
+      },
+    );
+  }
+
+  void _showDetails(BuildContext context, Rows rows) {
+    showHihuSheet<void>(
+      context,
+      builder: (sheetContext) => SheetBody(
+        title: 'Perubahan yang ditolak',
+        message: 'Biasanya karena aksesmu berubah saat HP offline, atau card sudah diarsipkan orang lain.',
+        children: [
+          for (final r in rows)
+            Padding(
+              padding: const EdgeInsets.only(bottom: 8),
+              child: FlatCard(
+                padding: const EdgeInsets.all(14),
+                child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                  Text('${r['message'] ?? 'Ditolak'}', style: sheetContext.tt.bodyMedium),
+                  const SizedBox(height: 4),
+                  Text(
+                    '${r['table_name']} · ${r['operation']}',
+                    style: sheetContext.tt.bodySmall?.copyWith(color: sheetContext.hc.ink3),
+                  ),
+                ]),
+              ),
+            ),
+        ],
+      ),
     );
   }
 }

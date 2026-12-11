@@ -7,6 +7,7 @@ import 'labels.dart';
 /// Dihitung dari data lokal, jadi tetap jalan saat offline.
 class CardProgress {
   const CardProgress({
+    required this.stageId,
     required this.stageTitle,
     required this.stageDue,
     required this.doneInStage,
@@ -16,6 +17,7 @@ class CardProgress {
   });
 
   /// Null jika card belum punya tahap atau semua tahap sudah ada hasilnya.
+  final String? stageId;
   final String? stageTitle;
   final DateTime? stageDue;
   final int doneInStage;
@@ -72,6 +74,7 @@ CardProgress computeProgress({
       .length;
 
   return CardProgress(
+    stageId: stage?['id'] as String?,
     stageTitle: stage?['title'] as String?,
     stageDue: stage == null ? null : parseTime(stage['due_at']),
     doneInStage: stageTasks.where(isDone).length,

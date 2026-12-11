@@ -4,12 +4,10 @@ import 'package:supabase_flutter/supabase_flutter.dart';
 import '../auth/google_auth.dart';
 import '../data/backend.dart';
 import 'home_shell.dart';
+import 'kit.dart';
+import 'mascot.dart';
+import 'theme.dart';
 import 'widgets.dart';
-
-ThemeData _theme() => ThemeData(
-      colorSchemeSeed: const Color(0xFF2E6B5E),
-      useMaterial3: true,
-    );
 
 class HihuApp extends StatelessWidget {
   const HihuApp({super.key});
@@ -18,7 +16,10 @@ class HihuApp extends StatelessWidget {
   Widget build(BuildContext context) {
     return MaterialApp(
       title: 'Hihu Lomba',
-      theme: _theme(),
+      debugShowCheckedModeBanner: false,
+      theme: buildTheme(Brightness.light),
+      darkTheme: buildTheme(Brightness.dark),
+      themeMode: ThemeMode.system,
       home: const AuthGate(),
     );
   }
@@ -33,16 +34,20 @@ class ConfigMissingApp extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return MaterialApp(
-      theme: _theme(),
+      debugShowCheckedModeBanner: false,
+      theme: buildTheme(Brightness.light),
+      darkTheme: buildTheme(Brightness.dark),
       home: Scaffold(
-        body: Center(
-          child: Padding(
-            padding: const EdgeInsets.all(24),
-            child: Text(
-              'Konfigurasi belum diisi: ${missing.join(', ')}.\n\n'
-              'Salin config.example.json menjadi config.json, isi nilainya, lalu jalankan:\n'
-              'flutter run --dart-define-from-file=config.json',
-              textAlign: TextAlign.center,
+        body: SafeArea(
+          child: Center(
+            child: SingleChildScrollView(
+              child: EmptyState(
+                pose: Pose.panik,
+                who: Cast.koko,
+                title: 'Konfigurasi belum diisi',
+                message: 'Belum ada: ${missing.join(', ')}.\n\n'
+                    'Isi Variables di GitHub (lihat README), lalu jalankan ulang workflow Build Android.',
+              ),
             ),
           ),
         ),
@@ -66,12 +71,20 @@ class _AuthGateState extends State<AuthGate> {
     return StreamBuilder<AuthState>(
       stream: _authChanges,
       builder: (context, _) {
-        return supabase.auth.currentSession == null ? const LoginScreen() : const HomeShell();
+        return AnimatedSwitcher(
+          duration: const Duration(milliseconds: 300),
+          child: supabase.auth.currentSession == null
+              ? const LoginScreen(key: ValueKey('login'))
+              : const HomeShell(key: ValueKey('home')),
+        );
       },
     );
   }
 }
 
+/// Layar masuk: satu janji yang jelas, tiga manfaat, satu tombol.
+/// (Paradox of the Active User: tanpa tur panjang; arahan muncul di layar
+/// kosong masing-masing saat dibutuhkan.)
 class LoginScreen extends StatefulWidget {
   const LoginScreen({super.key});
 
@@ -95,40 +108,102 @@ class _LoginScreenState extends State<LoginScreen> {
 
   @override
   Widget build(BuildContext context) {
-    final text = Theme.of(context).textTheme;
+    final hc = context.hc;
+    final tt = context.tt;
     return Scaffold(
-      body: SafeArea(
-        child: Padding(
-          padding: const EdgeInsets.all(24),
-          child: Column(
-            mainAxisAlignment: MainAxisAlignment.center,
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: [
-              Text('Hihu Lomba', style: text.headlineMedium, textAlign: TextAlign.center),
-              const SizedBox(height: 8),
-              Text(
-                'Tujuan, tugas, timeline, dan keputusan tim lomba di satu tempat.',
-                style: text.bodyLarge,
-                textAlign: TextAlign.center,
+      body: GridBackground(
+        child: SafeArea(
+          child: AppearScope(
+            child: LayoutBuilder(
+              builder: (context, box) => SingleChildScrollView(
+                padding: const EdgeInsets.fromLTRB(hPage, 12, hPage, hPage),
+                child: ConstrainedBox(
+                  constraints: BoxConstraints(minHeight: box.maxHeight - 32),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    children: [
+                      Row(children: [
+                        Container(
+                          padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
+                          decoration: BoxDecoration(color: hc.ink, borderRadius: BorderRadius.circular(99)),
+                          child: Text('hihu', style: tt.labelLarge?.copyWith(color: Brand.lime, fontWeight: FontWeight.w800)),
+                        ),
+                        const SizedBox(width: 8),
+                        Text('Lomba', style: tt.labelLarge),
+                      ]),
+                      const SizedBox(height: 20),
+                      const Appear(
+                        index: 0,
+                        child: Align(
+                          alignment: Alignment.centerLeft,
+                          // Trio menyambut: Semi melambai, Heksa dan Koko meliriknya.
+                          child: MascotGroup([(Cast.heksa, Pose.normal), (Cast.semi, Pose.halo), (Cast.koko, Pose.normal)], size: 150),
+                        ),
+                      ),
+                      const SizedBox(height: 8),
+                      Appear(
+                        index: 1,
+                        child: Text('Lomba tim,\njadi rapi.', style: tt.displayLarge?.copyWith(fontSize: 44, height: 1.05)),
+                      ),
+                      const SizedBox(height: 10),
+                      Appear(
+                        index: 2,
+                        child: Text(
+                          'Tujuan, tugas, timeline, dan keputusan tim ada di satu card lomba. '
+                          'Tidak lagi tenggelam di grup chat.',
+                          style: tt.bodyLarge?.copyWith(color: hc.ink2),
+                        ),
+                      ),
+                      const SizedBox(height: 24),
+                      const Appear(index: 3, child: _Benefit(Icons.task_alt_rounded, Tone.lime, 'Jelas siapa pegang tugas apa')),
+                      const SizedBox(height: 10),
+                      const Appear(index: 4, child: _Benefit(Icons.timer_rounded, Tone.blue, 'Deadline tiap tahap selalu kelihatan')),
+                      const SizedBox(height: 10),
+                      const Appear(index: 5, child: _Benefit(Icons.gavel_rounded, Tone.lavender, 'Keputusan rapat tercatat, tidak hilang')),
+                      const SizedBox(height: 32),
+                      PillButton(
+                        label: 'Masuk dengan Google',
+                        icon: Icons.arrow_forward_rounded,
+                        large: true,
+                        expand: true,
+                        busy: _busy,
+                        onPressed: _login,
+                      ),
+                      const SizedBox(height: 12),
+                      Text(
+                        'Pakai Gmail pribadi. Akun Google kampus sering diblokir admin kampus.',
+                        textAlign: TextAlign.center,
+                        style: tt.bodySmall?.copyWith(color: hc.ink3),
+                      ),
+                    ],
+                  ),
+                ),
               ),
-              const SizedBox(height: 32),
-              FilledButton.icon(
-                onPressed: _busy ? null : _login,
-                icon: _busy
-                    ? const SizedBox(width: 18, height: 18, child: CircularProgressIndicator(strokeWidth: 2))
-                    : const Icon(Icons.login),
-                label: const Text('Masuk dengan Google'),
-              ),
-              const SizedBox(height: 12),
-              Text(
-                'Pakai Gmail pribadi. Akun Google kampus sering diblokir admin kampus.',
-                style: text.bodySmall,
-                textAlign: TextAlign.center,
-              ),
-            ],
+            ),
           ),
         ),
       ),
+    );
+  }
+}
+
+class _Benefit extends StatelessWidget {
+  const _Benefit(this.icon, this.tone, this.text);
+
+  final IconData icon;
+  final Tone tone;
+  final String text;
+
+  @override
+  Widget build(BuildContext context) {
+    return FlatCard(
+      padding: const EdgeInsets.all(10),
+      radius: 20,
+      child: Row(children: [
+        IconTile(icon, tone: tone, size: 40),
+        const SizedBox(width: 12),
+        Expanded(child: Text(text, style: context.tt.titleSmall)),
+      ]),
     );
   }
 }

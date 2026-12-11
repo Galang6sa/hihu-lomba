@@ -141,6 +141,20 @@ To-do bisa dilihat per kategori (default), per orang ("tugasku"), dan per tahap.
 
 **Beranda** dibuka dengan "Hari ini": tugasku dan deadline terdekat dari semua tim dan card, ditambah card yang di-pin.
 
+## Tampilan dan UX
+
+Tampilan memakai pola acuan reven-eth: datar tanpa bayangan, judul besar, kartu ringkasan gelap, nav pil mengambang. Warna, ikon app, dan maskotnya baru. Rinciannya, termasuk penerapan 30 Laws of UX, ada di `docs/desain.md` di repo.
+
+| Aspek | Keputusan |
+| --- | --- |
+| Warna | Tinta #17161B, biru #3760F9, lime #D2FC59, lavender #DAD9FB, plus coral untuk mendesak. Setiap warna punya arti tetap di seluruh app |
+| Huruf | Plus Jakarta Sans, dibundel di app supaya tetap tampil saat offline |
+| Maskot | Trio bergaya bentuk dasar datar (tanpa tangan, kaki, pipi merah, kilau, bayangan), masing-masing 8 pose. Semi (semanggi biru) di tab Tim, Heksa (segi enam lime) di tab Hari ini dan catatan, Koko (kartu lomba coral, mata menempel) di tab Lomba dan isi card. Tampil bersama hanya di layar masuk, belum punya tim, dan card juara/finalis |
+| Ikon app | Semi mengintip dari bawah di atas lime (bisa diganti ke Heksa, Koko, atau trio lewat `IKON_APP`); adaptif, dengan versi monokrom |
+| Navigasi | Tiga tab (Hari ini, Lomba, Tim) dan satu tombol + lime |
+| Mode gelap | Mengikuti setelan HP |
+| Gerak | Animasi singkat (di bawah 400 ms), mati jika "Hapus animasi" aktif |
+
 ## Fitur MVP vs nanti
 
 MVP dibagi dua: inti (yang dibangun pertama) dan akhir (tepat setelah inti dipakai tim). Sisanya menunggu bukti kebutuhan.

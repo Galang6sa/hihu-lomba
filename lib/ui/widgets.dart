@@ -1,6 +1,10 @@
 import 'package:flutter/material.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 
+import 'kit.dart';
+import 'mascot.dart';
+import 'theme.dart';
+
 /// Membangun tampilan dari stream data lokal. Stream dibuat sekali saja
 /// (bukan di setiap build) supaya tidak berlangganan ulang terus-menerus.
 class Live<T> extends StatefulWidget {
@@ -22,18 +26,20 @@ class _LiveState<T> extends State<Live<T>> {
       stream: _stream,
       builder: (context, snapshot) {
         if (snapshot.hasError) {
-          return Center(
-            child: Padding(
-              padding: const EdgeInsets.all(16),
-              child: Text('Gagal memuat data: ${snapshot.error}'),
+          return Padding(
+            padding: const EdgeInsets.symmetric(vertical: 8),
+            child: EmptyState(
+              compact: true,
+              pose: Pose.panik,
+              who: Cast.koko,
+              title: 'Gagal memuat data',
+              message: '${snapshot.error}',
             ),
           );
         }
         // Tunggu hasil pertama. Setelah itu nilai null pun diteruskan ke builder
         // (mis. card yang belum tersinkron atau sudah dihapus).
-        if (snapshot.connectionState == ConnectionState.waiting) {
-          return const Center(child: CircularProgressIndicator());
-        }
+        if (snapshot.connectionState == ConnectionState.waiting) return const DelayedSpinner();
         return widget.builder(context, snapshot.data as T);
       },
     );
@@ -51,12 +57,6 @@ String errorMessage(Object error) {
   return text.replaceFirst('Exception: ', '').replaceFirst('Bad state: ', '');
 }
 
-void showMessage(BuildContext context, String message) {
-  ScaffoldMessenger.of(context)
-    ..hideCurrentSnackBar()
-    ..showSnackBar(SnackBar(content: Text(message)));
-}
-
 /// Menjalankan aksi dan menampilkan error-nya sebagai snackbar.
 Future<bool> runAction(BuildContext context, Future<void> Function() action, {String? success}) async {
   try {
@@ -69,94 +69,137 @@ Future<bool> runAction(BuildContext context, Future<void> Function() action, {St
   }
 }
 
+/// Minta satu isian teks lewat sheet bawah. Mengembalikan null jika batal/kosong.
 Future<String?> askText(
   BuildContext context, {
   required String title,
-  String? label,
+  String? message,
+  String? hint,
   String? initial,
   String confirm = 'Simpan',
   int maxLines = 1,
   TextCapitalization capitalization = TextCapitalization.sentences,
-}) {
-  final controller = TextEditingController(text: initial);
-  return showDialog<String>(
-    context: context,
-    builder: (context) => AlertDialog(
-      title: Text(title),
-      content: TextField(
-        controller: controller,
-        autofocus: true,
-        maxLines: maxLines,
-        textCapitalization: capitalization,
-        decoration: InputDecoration(labelText: label),
-        onSubmitted: maxLines == 1 ? (v) => Navigator.pop(context, v) : null,
-      ),
-      actions: [
-        TextButton(onPressed: () => Navigator.pop(context), child: const Text('Batal')),
-        FilledButton(onPressed: () => Navigator.pop(context, controller.text), child: Text(confirm)),
-      ],
+  TextInputType? keyboardType,
+}) async {
+  final value = await showHihuSheet<String>(
+    context,
+    builder: (_) => _TextSheet(
+      title: title,
+      message: message,
+      hint: hint,
+      initial: initial,
+      confirm: confirm,
+      maxLines: maxLines,
+      capitalization: capitalization,
+      keyboardType: keyboardType,
     ),
-  ).then((value) {
-    final trimmed = value?.trim();
-    return (trimmed == null || trimmed.isEmpty) ? null : trimmed;
-  });
+  );
+  final trimmed = value?.trim();
+  return (trimmed == null || trimmed.isEmpty) ? null : trimmed;
 }
 
+/// Isi sheet [askText]. Controller dimiliki widget ini supaya baru dibuang
+/// setelah sheet benar-benar hilang (keyboard yang menutup memicu build ulang).
+class _TextSheet extends StatefulWidget {
+  const _TextSheet({
+    required this.title,
+    required this.message,
+    required this.hint,
+    required this.initial,
+    required this.confirm,
+    required this.maxLines,
+    required this.capitalization,
+    required this.keyboardType,
+  });
+
+  final String title;
+  final String? message;
+  final String? hint;
+  final String? initial;
+  final String confirm;
+  final int maxLines;
+  final TextCapitalization capitalization;
+  final TextInputType? keyboardType;
+
+  @override
+  State<_TextSheet> createState() => _TextSheetState();
+}
+
+class _TextSheetState extends State<_TextSheet> {
+  late final TextEditingController _controller = TextEditingController(text: widget.initial);
+
+  @override
+  void dispose() {
+    _controller.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final single = widget.maxLines == 1;
+    return SheetBody(
+      title: widget.title,
+      message: widget.message,
+      children: [
+        TextField(
+          controller: _controller,
+          autofocus: true,
+          minLines: 1,
+          maxLines: widget.maxLines,
+          keyboardType: widget.keyboardType ?? (single ? TextInputType.text : TextInputType.multiline),
+          textCapitalization: widget.capitalization,
+          textInputAction: single ? TextInputAction.done : TextInputAction.newline,
+          style: context.tt.bodyLarge,
+          decoration: fieldDecoration(context, hint: widget.hint),
+          onSubmitted: single ? (v) => Navigator.pop(context, v) : null,
+        ),
+      ],
+      actions: [
+        PillButton(
+          label: widget.confirm,
+          large: true,
+          expand: true,
+          onPressed: () => Navigator.pop(context, _controller.text),
+        ),
+      ],
+    );
+  }
+}
+
+/// Konfirmasi lewat sheet. Aksi berbahaya memakai tombol coral, dan konsekuensinya
+/// ditulis jelas di [message].
 Future<bool> confirmDialog(
   BuildContext context, {
   required String title,
   required String message,
   String confirm = 'Ya',
+  bool danger = true,
+  Pose? pose,
+  Cast who = Cast.semi,
 }) async {
-  final result = await showDialog<bool>(
-    context: context,
-    builder: (context) => AlertDialog(
-      title: Text(title),
-      content: Text(message),
+  final result = await showHihuSheet<bool>(
+    context,
+    builder: (sheetContext) => SheetBody(
+      leading: pose == null ? null : Mascot(pose, who: who, size: 96),
+      title: title,
+      message: message,
       actions: [
-        TextButton(onPressed: () => Navigator.pop(context, false), child: const Text('Batal')),
-        FilledButton(onPressed: () => Navigator.pop(context, true), child: Text(confirm)),
+        PillButton(
+          label: confirm,
+          large: true,
+          expand: true,
+          kind: danger ? PillKind.danger : PillKind.primary,
+          onPressed: () => Navigator.pop(sheetContext, true),
+        ),
+        PillButton(
+          label: 'Batal',
+          large: true,
+          expand: true,
+          kind: PillKind.soft,
+          onPressed: () => Navigator.pop(sheetContext, false),
+        ),
       ],
     ),
   );
   return result ?? false;
-}
-
-class SectionHeader extends StatelessWidget {
-  const SectionHeader(this.text, {super.key, this.trailing});
-
-  final String text;
-  final Widget? trailing;
-
-  @override
-  Widget build(BuildContext context) {
-    return Padding(
-      padding: const EdgeInsets.fromLTRB(16, 20, 8, 4),
-      child: Row(
-        children: [
-          Expanded(
-            child: Text(text, style: Theme.of(context).textTheme.titleSmall),
-          ),
-          if (trailing != null) trailing!,
-        ],
-      ),
-    );
-  }
-}
-
-class EmptyHint extends StatelessWidget {
-  const EmptyHint(this.text, {super.key});
-
-  final String text;
-
-  @override
-  Widget build(BuildContext context) {
-    return Padding(
-      padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
-      child: Text(
-        text,
-        style: TextStyle(color: Theme.of(context).colorScheme.onSurfaceVariant),
-      ),
-    );
-  }
 }

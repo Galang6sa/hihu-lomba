@@ -8,12 +8,14 @@ Dijalankan oleh GitHub Actions setiap build (aman dijalankan berulang kali):
   * nama app "Hihu Lomba"
   * <queries> untuk membuka link https (url_launcher di Android 11+)
   * minSdk minimal 24 (dibutuhkan beberapa plugin)
+  * ikon app Hihu (adaptif + monokrom) dari assets/launcher, dan warna layar pembuka
   * compileSdk minimal 37 (dibutuhkan receive_sharing_intent)
 """
 from __future__ import annotations
 
 import pathlib
 import re
+import shutil
 import sys
 
 ROOT = pathlib.Path(__file__).resolve().parent.parent
@@ -110,6 +112,37 @@ def patch_min_sdk() -> None:
     print(f"patch_android: minSdk >= {MIN_SDK}, compileSdk >= {COMPILE_SDK} OK")
 
 
+LAUNCH_BACKGROUND = """<?xml version="1.0" encoding="utf-8"?>
+<!-- Layar pembuka: warna kertas Hihu (dibuat oleh tool/patch_android.py). -->
+<layer-list xmlns:android="http://schemas.android.com/apk/res/android">
+    <item android:drawable="@color/hihu_paper" />
+</layer-list>
+"""
+
+
+def install_launcher_assets() -> None:
+    """Menyalin ikon launcher (dibuat oleh tool/mascot.py) ke android/app/src/main/res."""
+    src = ROOT / "assets/launcher/res"
+    dst = ROOT / "android/app/src/main/res"
+    if not src.exists():
+        # Jangan gagalkan build: app tetap jadi, hanya ikonnya bawaan Flutter.
+        print(f"::warning::{src} belum ada (jalankan python3 tool/mascot.py). Ikon app memakai bawaan Flutter.")
+        return
+    count = 0
+    for f in src.rglob("*"):
+        if f.is_file():
+            target = dst / f.relative_to(src)
+            target.parent.mkdir(parents=True, exist_ok=True)
+            shutil.copyfile(f, target)
+            count += 1
+    for folder in ("drawable", "drawable-v21"):
+        bg = dst / folder / "launch_background.xml"
+        if bg.parent.exists():
+            bg.write_text(LAUNCH_BACKGROUND, encoding="utf-8")
+    print(f"patch_android: {count} file ikon disalin, layar pembuka OK")
+
+
 if __name__ == "__main__":
     patch_manifest()
     patch_min_sdk()
+    install_launcher_assets()

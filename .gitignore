@@ -1,0 +1,29 @@
+# Konfigurasi berisi URL dan kunci project; jangan di-commit.
+config.json
+
+# Flutter / Dart
+.dart_tool/
+.flutter-plugins
+.flutter-plugins-dependencies
+.packages
+build/
+*.iml
+.idea/
+.vscode/
+
+# Android
+android/local.properties
+android/key.properties
+*.jks
+*.keystore
+
+# Lainnya
+.DS_Store
+
+# Keystore yang di-encode base64 untuk GitHub Secrets
+*.base64.txt
+dist/
+
+# Python
+__pycache__/
+*.pyc

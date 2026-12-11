@@ -3,307 +3,364 @@ import 'package:flutter/services.dart';
 
 import '../data/backend.dart';
 import '../data/repositories.dart';
-import '../domain/labels.dart';
-import '../domain/templates.dart';
-import 'card_screen.dart';
+import 'flows.dart';
+import 'kit.dart';
+import 'mascot.dart';
+import 'parts.dart';
+import 'theme.dart';
+import 'visuals.dart';
 import 'widgets.dart';
 
-/// Daftar tim milikku + aksi buat tim / gabung (keduanya wajib online).
+/// Tab "Tim": tim milikku sebagai map berwarna (model mental: tim = map berisi
+/// lomba), plus lomba dari tim lain tempat aku tamu atau pembimbing.
 class TeamsScreen extends StatelessWidget {
   const TeamsScreen({super.key});
 
-  Future<void> _openTeam(BuildContext context, String teamId) => Navigator.push(
-        context,
-        MaterialPageRoute(builder: (_) => TeamScreen(teamId: teamId)),
-      );
-
-  Future<void> _createTeam(BuildContext context) async {
-    final name = await askText(context, title: 'Buat tim baru', label: 'Nama tim', confirm: 'Buat');
-    if (name == null || !context.mounted) return;
-    String? teamId;
-    final ok = await runAction(context, () async => teamId = await teamRepo.createTeam(name));
-    if (ok && teamId != null && context.mounted) await _openTeam(context, teamId!);
-  }
-
-  Future<void> _joinByCode(BuildContext context) async {
-    final code = await askText(
-      context,
-      title: 'Gabung dengan kode tim',
-      label: 'Kode 6 karakter',
-      confirm: 'Gabung',
-      capitalization: TextCapitalization.characters,
-    );
-    if (code == null || !context.mounted) return;
-    String? teamId;
-    final ok = await runAction(context, () async => teamId = await teamRepo.joinByCode(code));
-    if (ok && teamId != null && context.mounted) await _openTeam(context, teamId!);
-  }
-
-  Future<void> _acceptInvite(BuildContext context) async {
-    final token = await askText(context, title: 'Pakai token undangan', label: 'Token', confirm: 'Pakai');
-    if (token == null || !context.mounted) return;
-    await runAction(
-      context,
-      () => teamRepo.acceptInvite(token),
-      success: 'Undangan diterima. Data akan muncul setelah sinkron.',
-    );
-  }
-
-  void _showAddMenu(BuildContext context) {
-    showModalBottomSheet<void>(
-      context: context,
-      builder: (sheetContext) => SafeArea(
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            ListTile(
-              leading: const Icon(Icons.group_add_outlined),
-              title: const Text('Buat tim baru'),
-              onTap: () {
-                Navigator.pop(sheetContext);
-                _createTeam(context);
-              },
-            ),
-            ListTile(
-              leading: const Icon(Icons.vpn_key_outlined),
-              title: const Text('Gabung dengan kode tim'),
-              onTap: () {
-                Navigator.pop(sheetContext);
-                _joinByCode(context);
-              },
-            ),
-            ListTile(
-              leading: const Icon(Icons.mark_email_read_outlined),
-              title: const Text('Pakai token undangan'),
-              subtitle: const Text('Untuk pembimbing atau tamu satu lomba'),
-              onTap: () {
-                Navigator.pop(sheetContext);
-                _acceptInvite(context);
-              },
-            ),
-          ],
-        ),
-      ),
-    );
-  }
-
   @override
   Widget build(BuildContext context) {
-    return Scaffold(
-      body: ListView(
-        padding: const EdgeInsets.only(bottom: 88),
-        children: [
-          const SectionHeader('Tim saya'),
-          Live<Rows>(
-            stream: teamRepo.watchMyTeams,
-            builder: (context, rows) {
-              if (rows.isEmpty) {
-                return const EmptyHint('Belum ada tim. Buat tim baru, atau minta kode tim ke ketuamu.');
-              }
-              return Column(
-                children: [
-                  for (final t in rows)
-                    ListTile(
-                      leading: const Icon(Icons.groups_2_outlined),
-                      title: Text(t['name'] as String),
-                      subtitle: Text(t['role'] == 'ketua' ? 'Ketua' : 'Anggota'),
-                      trailing: const Icon(Icons.chevron_right),
-                      onTap: () => _openTeam(context, t['id'] as String),
+    return SafeArea(
+      bottom: false,
+      child: AppearScope(
+        child: Live<Rows>(
+          stream: teamRepo.watchMyTeamsSummary,
+          builder: (context, teams) => ListView(
+            padding: const EdgeInsets.fromLTRB(hPage, 8, hPage, hNavClearance),
+            children: [
+              Appear(
+                index: 0,
+                child: ScreenTitle('Tim', subtitle: teams.isEmpty ? null : '${teams.length} tim'),
+              ),
+              const SizedBox(height: 14),
+              // Aksi langsung terlihat, bukan tersembunyi di menu.
+              Appear(
+                index: 1,
+                child: Row(children: [
+                  Expanded(
+                    child: PillButton(
+                      label: 'Buat tim',
+                      icon: Icons.group_add_rounded,
+                      expand: true,
+                      onPressed: () => createTeamFlow(context),
                     ),
-                ],
-              );
-            },
-          ),
-          // Card dari tim lain: aku pembimbing atau tamu (anggota khusus lomba itu).
-          Live<Rows>(
-            stream: cardRepo.watchSharedCards,
-            builder: (context, rows) {
-              if (rows.isEmpty) return const SizedBox.shrink();
-              return Column(
-                crossAxisAlignment: CrossAxisAlignment.stretch,
-                children: [
-                  const SectionHeader('Lomba dari tim lain'),
-                  for (final c in rows)
-                    ListTile(
-                      leading: Icon(c['role'] == 'pembimbing' ? Icons.school_outlined : Icons.person_add_alt),
-                      title: Text(c['title'] as String),
-                      subtitle: Text([
-                        c['role'] == 'pembimbing' ? 'Pembimbing' : 'Tamu',
-                        c['team_name'] as String? ?? '',
-                        cardStatusLabels[c['status']] ?? '',
-                      ].where((x) => x.isNotEmpty).join(' · ')),
-                      onTap: () => Navigator.push(
-                        context,
-                        MaterialPageRoute(builder: (_) => CardScreen(cardId: c['id'] as String)),
-                      ),
+                  ),
+                  const SizedBox(width: 10),
+                  Expanded(
+                    child: PillButton(
+                      label: 'Gabung',
+                      icon: Icons.key_rounded,
+                      kind: PillKind.soft,
+                      expand: true,
+                      onPressed: () => joinFlow(context),
                     ),
-                ],
-              );
-            },
+                  ),
+                ]),
+              ),
+              const SizedBox(height: 18),
+              if (teams.isEmpty)
+                const EmptyState(
+                  pose: Pose.halo,
+                  group: [(Cast.heksa, Pose.normal), (Cast.semi, Pose.halo), (Cast.koko, Pose.normal)],
+                  title: 'Mulai dari tim',
+                  message: 'Buat tim lalu bagikan kodenya ke anggota, atau minta kode tim ke ketuamu.',
+                )
+              else
+                Appear(
+                  index: 2,
+                  child: TwoColumnGrid(children: [
+                    for (final t in teams) _TeamFolder(team: t),
+                  ]),
+                ),
+              const _SharedCards(),
+            ],
           ),
-        ],
-      ),
-      floatingActionButton: FloatingActionButton(
-        heroTag: 'teams-fab',
-        tooltip: 'Tambah tim',
-        onPressed: () => _showAddMenu(context),
-        child: const Icon(Icons.add),
+        ),
       ),
     );
   }
 }
 
-/// Satu tim: daftar card lomba.
-class TeamScreen extends StatelessWidget {
+class _TeamFolder extends StatelessWidget {
+  const _TeamFolder({required this.team});
+
+  final Map<String, dynamic> team;
+
+  @override
+  Widget build(BuildContext context) {
+    final hc = context.hc;
+    final name = team['name'] as String? ?? 'Tim';
+    final bg = hc.tone(toneFor(name)).strong;
+    final fg = onColor(bg);
+    final members = (team['member_names'] as String? ?? '').split('|').where((s) => s.isNotEmpty).toList();
+    final active = asInt(team['active_cards']);
+    final wins = asInt(team['achievements']);
+    return FolderCard(
+      color: bg,
+      onTap: () => openTeam(context, team['id'] as String),
+      semanticLabel: 'Buka tim $name',
+      child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+        Text(name, maxLines: 2, overflow: TextOverflow.ellipsis, style: context.tt.titleLarge?.copyWith(color: fg)),
+        const SizedBox(height: 4),
+        Text(
+          [
+            '$active lomba aktif',
+            if (wins > 0) '$wins prestasi',
+          ].join(' · '),
+          style: context.tt.bodySmall?.copyWith(color: fg.withValues(alpha: 0.75)),
+        ),
+        const Spacer(),
+        const SizedBox(height: 14),
+        Row(children: [
+          Expanded(child: Align(alignment: Alignment.centerLeft, child: AvatarStack(members, size: 28, ring: bg))),
+          if (team['role'] == 'ketua') Icon(Icons.star_rounded, size: 18, color: fg),
+        ]),
+      ]),
+    );
+  }
+}
+
+class _SharedCards extends StatelessWidget {
+  const _SharedCards();
+
+  @override
+  Widget build(BuildContext context) {
+    return Live<Rows>(
+      stream: cardRepo.watchAllCards,
+      builder: (context, cards) {
+        final shared = cards.where((c) => c['my_role'] == 'tamu' || c['my_role'] == 'pembimbing').toList();
+        if (shared.isEmpty) return const SizedBox.shrink();
+        return Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+          SectionTitle('Lomba dari tim lain', count: shared.length),
+          for (final c in shared)
+            Padding(
+              padding: const EdgeInsets.only(bottom: 10),
+              child: CompetitionCard(card: c, onTap: () => openCard(context, c['id'] as String)),
+            ),
+        ]);
+      },
+    );
+  }
+}
+
+// ---------------------------------------------------------------------------
+// Satu tim
+// ---------------------------------------------------------------------------
+
+enum _TeamFilter { aktif, selesai, arsip }
+
+/// Satu tim: prestasi (cap), daftar card, dan tombol card baru di bawah.
+class TeamScreen extends StatefulWidget {
   const TeamScreen({super.key, required this.teamId});
 
   final String teamId;
 
-  Future<void> _newCard(BuildContext context) async {
-    final result = await showDialog<(String, String)>(
-      context: context,
-      builder: (_) => const _NewCardDialog(),
-    );
-    if (result == null || !context.mounted) return;
-    final (title, kind) = result;
-    String? cardId;
-    final ok = await runAction(
-      context,
-      () async => cardId = await cardRepo.createCard(teamId: teamId, title: title, kind: kind),
-    );
-    if (ok && cardId != null && context.mounted) {
-      await Navigator.push(context, MaterialPageRoute(builder: (_) => CardScreen(cardId: cardId!)));
-    }
+  @override
+  State<TeamScreen> createState() => _TeamScreenState();
+}
+
+class _TeamScreenState extends State<TeamScreen> {
+  _TeamFilter _filter = _TeamFilter.aktif;
+
+  bool _matches(Map<String, dynamic> c) {
+    final archived = c['archived_at'] != null;
+    final done = c['status'] == 'selesai';
+    return switch (_filter) {
+      _TeamFilter.aktif => !archived && !done,
+      _TeamFilter.selesai => !archived && done,
+      _TeamFilter.arsip => archived,
+    };
   }
 
   @override
   Widget build(BuildContext context) {
+    final hc = context.hc;
     return Scaffold(
-      appBar: AppBar(
-        title: Live<Rows>(
-          stream: () => teamRepo.watchTeam(teamId),
-          builder: (context, rows) => Text(rows.isEmpty ? 'Tim' : rows.first['name'] as String),
-        ),
-        actions: [
-          IconButton(
-            tooltip: 'Anggota dan kode tim',
-            icon: const Icon(Icons.people_outline),
-            onPressed: () => Navigator.push(
-              context,
-              MaterialPageRoute(builder: (_) => MembersScreen(teamId: teamId)),
-            ),
+      body: SafeArea(
+        child: AppearScope(
+          child: Live<Rows>(
+            stream: () => teamRepo.watchTeam(widget.teamId),
+            builder: (context, rows) {
+              final team = rows.isEmpty ? null : rows.first;
+              return Live<Rows>(
+                stream: () => cardRepo.watchTeamCards(widget.teamId),
+                builder: (context, cards) {
+                  final list = cards.where(_matches).toList();
+                  final wins = cards.where((c) => c['result'] == 'juara' || c['result'] == 'finalis').toList();
+                  return Stack(children: [
+                    ListView(
+                      padding: const EdgeInsets.fromLTRB(hPage, 4, hPage, 110),
+                      children: [
+                        Row(children: [
+                          CircleIconButton(
+                            icon: Icons.arrow_back_rounded,
+                            tooltip: 'Kembali',
+                            onPressed: () => Navigator.maybePop(context),
+                          ),
+                          const Spacer(),
+                          CircleIconButton(
+                            icon: Icons.group_rounded,
+                            tooltip: 'Anggota dan kode tim',
+                            onPressed: () => Navigator.push(
+                              context,
+                              MaterialPageRoute<void>(builder: (_) => MembersScreen(teamId: widget.teamId)),
+                            ),
+                          ),
+                        ]),
+                        const SizedBox(height: 14),
+                        Appear(
+                          index: 0,
+                          child: Text(team?['name'] as String? ?? 'Tim', style: context.tt.displayLarge, maxLines: 3),
+                        ),
+                        if (team != null) ...[
+                          const SizedBox(height: 8),
+                          Appear(index: 1, child: _JoinCodeChip(code: team['join_code'] as String? ?? '')),
+                        ],
+                        if (wins.isNotEmpty) ...[
+                          SectionTitle('Prestasi', count: wins.length),
+                          SizedBox(
+                            height: 168,
+                            child: ListView.separated(
+                              scrollDirection: Axis.horizontal,
+                              clipBehavior: Clip.none,
+                              itemCount: wins.length,
+                              separatorBuilder: (_, __) => const SizedBox(width: 10),
+                              itemBuilder: (context, i) {
+                                final c = wins[i];
+                                final v = resultVisual(c['result'] as String?);
+                                return Pressable(
+                                  onTap: () => openCard(context, c['id'] as String),
+                                  child: Stamp(
+                                    label: resultText(c['result'] as String?, c['result_rank']),
+                                    caption: c['title'] as String? ?? '',
+                                    icon: v.icon,
+                                    tone: v.tone,
+                                  ),
+                                );
+                              },
+                            ),
+                          ),
+                        ],
+                        const SizedBox(height: 18),
+                        PillRow(padding: EdgeInsets.zero, children: [
+                          for (final f in _TeamFilter.values)
+                            ChoicePill(
+                              label: switch (f) {
+                                _TeamFilter.aktif => 'Aktif',
+                                _TeamFilter.selesai => 'Selesai',
+                                _TeamFilter.arsip => 'Arsip',
+                              },
+                              count: cards.where((c) {
+                                final archived = c['archived_at'] != null;
+                                final done = c['status'] == 'selesai';
+                                return switch (f) {
+                                  _TeamFilter.aktif => !archived && !done,
+                                  _TeamFilter.selesai => !archived && done,
+                                  _TeamFilter.arsip => archived,
+                                };
+                              }).length,
+                              selected: _filter == f,
+                              onTap: () => setState(() => _filter = f),
+                            ),
+                        ]),
+                        const SizedBox(height: 14),
+                        if (cards.isEmpty)
+                          const EmptyState(
+                            pose: Pose.mikir,
+                            who: Cast.semi,
+                            title: 'Belum ada card lomba',
+                            message: 'Tambahkan lomba yang sedang diincar tim ini lewat tombol di bawah.',
+                          )
+                        else if (list.isEmpty)
+                          EmptyState(
+                            compact: true,
+                            pose: Pose.tidur,
+                            who: Cast.semi,
+                            title: 'Kosong',
+                            message: _filter == _TeamFilter.arsip ? 'Belum ada card yang diarsipkan.' : 'Belum ada card di sini.',
+                          )
+                        else
+                          for (var i = 0; i < list.length; i++)
+                            Padding(
+                              padding: const EdgeInsets.only(bottom: 10),
+                              child: Appear(
+                                index: i + 2,
+                                child: CompetitionCard(
+                                  card: list[i],
+                                  showTeam: false,
+                                  onTap: () => openCard(context, list[i]['id'] as String),
+                                ),
+                              ),
+                            ),
+                      ],
+                    ),
+                    // Aksi utama di zona jempol, satu-satunya elemen lime (Von Restorff).
+                    Positioned(
+                      left: hPage,
+                      right: hPage,
+                      bottom: 16,
+                      child: DecoratedBox(
+                        decoration: BoxDecoration(
+                          borderRadius: BorderRadius.circular(99),
+                          border: Border.all(color: hc.paper, width: 4),
+                        ),
+                        child: PillButton(
+                          label: 'Card lomba baru',
+                          icon: Icons.add_rounded,
+                          kind: PillKind.accent,
+                          large: true,
+                          expand: true,
+                          onPressed: () => startNewCard(context, teamId: widget.teamId),
+                        ),
+                      ),
+                    ),
+                  ]);
+                },
+              );
+            },
           ),
-        ],
-      ),
-      body: Live<Rows>(
-        stream: () => cardRepo.watchCards(teamId),
-        builder: (context, rows) {
-          if (rows.isEmpty) {
-            return const Center(
-              child: Padding(
-                padding: EdgeInsets.all(24),
-                child: Text(
-                  'Belum ada card lomba.\nTambahkan lomba yang sedang diincar.',
-                  textAlign: TextAlign.center,
-                ),
-              ),
-            );
-          }
-          return ListView(
-            padding: const EdgeInsets.only(bottom: 88),
-            children: [
-              for (final c in rows)
-                ListTile(
-                  leading: Icon(c['archived_at'] != null ? Icons.inventory_2_outlined : Icons.emoji_events_outlined),
-                  title: Text(c['title'] as String),
-                  subtitle: Text([
-                    cardKindLabels[c['kind']] ?? '',
-                    cardStatusLabels[c['status']] ?? '',
-                    if (c['result'] != null) cardResultLabels[c['result']] ?? '',
-                    if (c['archived_at'] != null) 'Diarsipkan',
-                  ].where((s) => s.isNotEmpty).join(' · ')),
-                  onTap: () => Navigator.push(
-                    context,
-                    MaterialPageRoute(builder: (_) => CardScreen(cardId: c['id'] as String)),
-                  ),
-                ),
-            ],
-          );
-        },
-      ),
-      floatingActionButton: FloatingActionButton.extended(
-        heroTag: 'team-fab',
-        onPressed: () => _newCard(context),
-        icon: const Icon(Icons.add),
-        label: const Text('Card lomba baru'),
+        ),
       ),
     );
   }
 }
 
-class _NewCardDialog extends StatefulWidget {
-  const _NewCardDialog();
+/// Kode tim yang bisa diketuk untuk disalin. Ditulis berkelompok "K7P Q2M"
+/// supaya mudah dibacakan (Chunking).
+class _JoinCodeChip extends StatelessWidget {
+  const _JoinCodeChip({required this.code});
 
-  @override
-  State<_NewCardDialog> createState() => _NewCardDialogState();
-}
-
-class _NewCardDialogState extends State<_NewCardDialog> {
-  final _title = TextEditingController();
-  String _kind = 'karya_tulis';
-
-  @override
-  void dispose() {
-    _title.dispose();
-    super.dispose();
-  }
+  final String code;
 
   @override
   Widget build(BuildContext context) {
-    return AlertDialog(
-      title: const Text('Card lomba baru'),
-      content: Column(
-        mainAxisSize: MainAxisSize.min,
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          TextField(
-            controller: _title,
-            autofocus: true,
-            textCapitalization: TextCapitalization.sentences,
-            decoration: const InputDecoration(labelText: 'Nama lomba'),
-          ),
-          const SizedBox(height: 16),
-          const Text('Jenis lomba'),
-          DropdownButton<String>(
-            value: _kind,
-            isExpanded: true,
-            items: [
-              for (final e in cardKindLabels.entries)
-                DropdownMenuItem(value: e.key, child: Text(e.value)),
-            ],
-            onChanged: (v) => setState(() => _kind = v ?? _kind),
-          ),
-          const SizedBox(height: 8),
-          Text(
-            'Kategori: ${categoriesFor(_kind).join(', ')}',
-            style: Theme.of(context).textTheme.bodySmall,
-          ),
-        ],
-      ),
-      actions: [
-        TextButton(onPressed: () => Navigator.pop(context), child: const Text('Batal')),
-        FilledButton(
-          onPressed: () {
-            final title = _title.text.trim();
-            if (title.isEmpty) return;
-            Navigator.pop(context, (title, _kind));
-          },
-          child: const Text('Buat'),
+    final hc = context.hc;
+    final pretty = code.length == 6 ? '${code.substring(0, 3)} ${code.substring(3)}' : code;
+    return Align(
+      alignment: Alignment.centerLeft,
+      child: Pressable(
+        onTap: () async {
+          await Clipboard.setData(ClipboardData(text: code));
+          if (context.mounted) showMessage(context, 'Kode tim disalin. Kirim ke anggota baru lewat WA.');
+        },
+        semanticLabel: 'Salin kode tim $code',
+        child: Container(
+          constraints: const BoxConstraints(minHeight: 40),
+          padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 8),
+          decoration: BoxDecoration(color: hc.card, borderRadius: BorderRadius.circular(99)),
+          child: Row(mainAxisSize: MainAxisSize.min, children: [
+            Text('Kode tim  ', style: context.tt.labelMedium?.copyWith(color: hc.ink3)),
+            Text(pretty, style: context.tt.labelLarge?.copyWith(letterSpacing: 1.5)),
+            const SizedBox(width: 8),
+            Icon(Icons.content_copy_rounded, size: 16, color: hc.ink3),
+          ]),
         ),
-      ],
+      ),
     );
   }
 }
+
+// ---------------------------------------------------------------------------
+// Anggota
+// ---------------------------------------------------------------------------
 
 /// Anggota tim, kode tim, dan keluar dari tim.
 class MembersScreen extends StatelessWidget {
@@ -313,24 +370,15 @@ class MembersScreen extends StatelessWidget {
 
   Future<void> _memberActions(BuildContext context, Map<String, dynamic> m) async {
     final userId = m['user_id'] as String;
+    final name = m['display_name'] as String? ?? 'anggota';
     final isLeader = m['role'] == 'ketua';
-    final action = await showModalBottomSheet<String>(
-      context: context,
-      builder: (sheetContext) => SafeArea(
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            ListTile(
-              title: Text(isLeader ? 'Jadikan anggota biasa' : 'Jadikan ketua'),
-              onTap: () => Navigator.pop(sheetContext, 'role'),
-            ),
-            ListTile(
-              title: const Text('Keluarkan dari tim'),
-              onTap: () => Navigator.pop(sheetContext, 'remove'),
-            ),
-          ],
-        ),
-      ),
+    final action = await showOptionsSheet<String>(
+      context,
+      title: name,
+      options: [
+        SheetOption('role', isLeader ? 'Jadikan anggota biasa' : 'Jadikan ketua', Icons.star_rounded, tone: Tone.lime),
+        const SheetOption('remove', 'Keluarkan dari tim', Icons.person_remove_rounded, danger: true),
+      ],
     );
     if (!context.mounted || action == null) return;
     if (action == 'role') {
@@ -338,8 +386,8 @@ class MembersScreen extends StatelessWidget {
     } else if (action == 'remove') {
       final ok = await confirmDialog(
         context,
-        title: 'Keluarkan ${m['display_name'] ?? 'anggota'}?',
-        message: 'Tugas yang belum selesai akan menjadi belum ditugaskan. Catatannya tetap tersimpan.',
+        title: 'Keluarkan $name?',
+        message: 'Tugasnya yang belum selesai menjadi belum ditugaskan. Catatannya tetap tersimpan.',
         confirm: 'Keluarkan',
       );
       if (ok && context.mounted) await runAction(context, () => teamRepo.removeMember(teamId, userId));
@@ -350,8 +398,10 @@ class MembersScreen extends StatelessWidget {
     final ok = await confirmDialog(
       context,
       title: 'Keluar dari tim?',
-      message: 'Kamu tidak akan bisa melihat card tim ini lagi sampai bergabung kembali.',
-      confirm: 'Keluar',
+      message: 'Kamu tidak bisa melihat card tim ini lagi sampai bergabung kembali.',
+      confirm: 'Keluar dari tim',
+      pose: Pose.panik,
+      who: Cast.semi,
     );
     if (!ok || !context.mounted) return;
     final done = await runAction(context, () => teamRepo.leaveTeam(teamId));
@@ -360,79 +410,138 @@ class MembersScreen extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final hc = context.hc;
     return Scaffold(
-      appBar: AppBar(title: const Text('Anggota tim')),
-      body: Live<String?>(
-        stream: () => teamRepo.watchMyRole(teamId),
-        builder: (context, myRole) => ListView(
-          children: [
-            Live<Rows>(
-              stream: () => teamRepo.watchTeam(teamId),
-              builder: (context, rows) {
-                if (rows.isEmpty) return const SizedBox.shrink();
-                final code = rows.first['join_code'] as String? ?? '';
-                return ListTile(
-                  leading: const Icon(Icons.vpn_key_outlined),
-                  title: Text(code, style: const TextStyle(fontSize: 22, letterSpacing: 4)),
-                  subtitle: const Text('Kode tim. Bagikan ke anggota baru.'),
-                  trailing: Row(
-                    mainAxisSize: MainAxisSize.min,
-                    children: [
-                      IconButton(
-                        tooltip: 'Salin',
-                        icon: const Icon(Icons.copy),
-                        onPressed: () async {
-                          await Clipboard.setData(ClipboardData(text: code));
-                          if (context.mounted) showMessage(context, 'Kode tim disalin');
-                        },
+      body: SafeArea(
+        child: Live<String?>(
+          stream: () => teamRepo.watchMyRole(teamId),
+          builder: (context, myRole) => ListView(
+            padding: const EdgeInsets.fromLTRB(hPage, 4, hPage, 32),
+            children: [
+              Align(
+                alignment: Alignment.centerLeft,
+                child: CircleIconButton(
+                  icon: Icons.arrow_back_rounded,
+                  tooltip: 'Kembali',
+                  onPressed: () => Navigator.maybePop(context),
+                ),
+              ),
+              const SizedBox(height: 14),
+              Text('Anggota', style: context.tt.displayLarge),
+              const SizedBox(height: 16),
+              Live<Rows>(
+                stream: () => teamRepo.watchTeam(teamId),
+                builder: (context, rows) {
+                  if (rows.isEmpty) return const SizedBox.shrink();
+                  final code = rows.first['join_code'] as String? ?? '';
+                  final pretty = code.length == 6 ? '${code.substring(0, 3)} ${code.substring(3)}' : code;
+                  return FlatCard(
+                    color: hc.anchor,
+                    padding: const EdgeInsets.all(20),
+                    child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                      Text('Kode tim', style: context.tt.labelLarge?.copyWith(color: hc.onAnchorMuted)),
+                      const SizedBox(height: 4),
+                      Text(pretty, style: context.tt.displayMedium?.copyWith(color: Brand.lime, letterSpacing: 4)),
+                      const SizedBox(height: 4),
+                      Text(
+                        'Anggota baru membuka Tim > Gabung, lalu mengetik kode ini.',
+                        style: context.tt.bodyMedium?.copyWith(color: hc.onAnchorMuted),
                       ),
-                      if (myRole == 'ketua')
-                        IconButton(
-                          tooltip: 'Ganti kode (kode lama tidak berlaku)',
-                          icon: const Icon(Icons.refresh),
-                          onPressed: () => runAction(
-                            context,
-                            () => teamRepo.regenerateJoinCode(teamId),
-                            success: 'Kode baru dibuat',
-                          ),
+                      const SizedBox(height: 14),
+                      Wrap(spacing: 8, runSpacing: 8, children: [
+                        PillButton(
+                          label: 'Salin kode',
+                          icon: Icons.content_copy_rounded,
+                          kind: PillKind.accent,
+                          onPressed: () async {
+                            await Clipboard.setData(ClipboardData(text: code));
+                            if (context.mounted) showMessage(context, 'Kode tim disalin');
+                          },
                         ),
-                    ],
-                  ),
-                );
-              },
-            ),
-            const SectionHeader('Anggota'),
-            Live<Rows>(
-              stream: () => teamRepo.watchMembers(teamId),
-              builder: (context, members) => Column(
-                children: [
-                  for (final m in members)
-                    ListTile(
-                      leading: Icon(m['role'] == 'ketua' ? Icons.star_outline : Icons.person_outline),
-                      title: Text(m['display_name'] as String? ?? 'Pengguna'),
-                      subtitle: Text([
-                        m['role'] == 'ketua' ? 'Ketua' : 'Anggota',
-                        if (m['status'] == 'keluar') 'sudah keluar',
-                        if (m['user_id'] == currentUserId) 'kamu',
-                      ].join(' · ')),
-                      onTap: myRole == 'ketua' && m['status'] == 'aktif' && m['user_id'] != currentUserId
-                          ? () => _memberActions(context, m)
-                          : null,
+                        if (myRole == 'ketua')
+                          PillButton(
+                            label: 'Ganti kode',
+                            icon: Icons.refresh_rounded,
+                            kind: PillKind.onAnchor,
+                            onPressed: () async {
+                              final ok = await confirmDialog(
+                                context,
+                                title: 'Ganti kode tim?',
+                                message: 'Kode lama langsung tidak berlaku. Anggota yang sudah bergabung tidak terpengaruh.',
+                                confirm: 'Ganti kode',
+                                danger: false,
+                              );
+                              if (ok && context.mounted) {
+                                await runAction(context, () => teamRepo.regenerateJoinCode(teamId), success: 'Kode baru dibuat');
+                              }
+                            },
+                          ),
+                      ]),
+                    ]),
+                  );
+                },
+              ),
+              const SizedBox(height: 8),
+              Live<Rows>(
+                stream: () => teamRepo.watchMembers(teamId),
+                builder: (context, members) {
+                  final activeMembers = members.where((m) => m['status'] == 'aktif').toList();
+                  final former = members.where((m) => m['status'] != 'aktif').toList();
+                  Widget row(Map<String, dynamic> m) {
+                    final me = m['user_id'] == currentUserId;
+                    final canManage = myRole == 'ketua' && m['status'] == 'aktif' && !me;
+                    return Pressable(
+                      onTap: canManage ? () => _memberActions(context, m) : null,
+                      child: Padding(
+                        padding: const EdgeInsets.symmetric(vertical: 8),
+                        child: Row(children: [
+                          Avatar(m['display_name'] as String?, size: 44),
+                          const SizedBox(width: 12),
+                          Expanded(
+                            child: Text(
+                              m['display_name'] as String? ?? 'Pengguna',
+                              style: context.tt.titleMedium,
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                            ),
+                          ),
+                          if (me) ...[const Tag('Kamu', tone: Tone.blue), const SizedBox(width: 6)],
+                          if (m['role'] == 'ketua') const Tag('Ketua', tone: Tone.lime, icon: Icons.star_rounded, strong: true),
+                          if (canManage) Icon(Icons.more_horiz_rounded, color: hc.ink3),
+                        ]),
+                      ),
+                    );
+                  }
+
+                  return Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+                    SectionTitle('Aktif', count: activeMembers.length),
+                    FlatCard(
+                      padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 6),
+                      child: Column(children: [for (final m in activeMembers) row(m)]),
                     ),
-                ],
+                    if (former.isNotEmpty) ...[
+                      SectionTitle('Sudah keluar', count: former.length),
+                      Opacity(
+                        opacity: 0.6,
+                        child: FlatCard(
+                          padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 6),
+                          child: Column(children: [for (final m in former) row(m)]),
+                        ),
+                      ),
+                    ],
+                  ]);
+                },
               ),
-            ),
-            const SizedBox(height: 24),
-            Padding(
-              padding: const EdgeInsets.symmetric(horizontal: 16),
-              child: OutlinedButton.icon(
+              const SizedBox(height: 28),
+              PillButton(
+                label: 'Keluar dari tim',
+                icon: Icons.logout_rounded,
+                kind: PillKind.danger,
+                expand: true,
                 onPressed: () => _leave(context),
-                icon: const Icon(Icons.logout),
-                label: const Text('Keluar dari tim'),
               ),
-            ),
-            const SizedBox(height: 24),
-          ],
+            ],
+          ),
         ),
       ),
     );
