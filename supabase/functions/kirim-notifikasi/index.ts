@@ -5,6 +5,8 @@
 //   { type: "ditugaskan", task_id }  -> penanggung jawab tugas
 //   { type: "review",     task_id }  -> pembimbing lomba itu
 //   { type: "masukan",    note_id }  -> penanggung jawab tugas dan peminta review
+//   { type: "catatan",    note_id }  -> orang yang disebut (@nama); untuk keputusan:
+//                                       semua anggota aktif tim + tamu/pembimbing lomba
 //
 // Keamanan: data dibaca lewat klien pengguna (RLS berlaku) dan pemanggil harus
 // orang yang membuat perubahan itu. Token perangkat dibaca dengan service role.
@@ -123,6 +125,40 @@ Deno.serve(async (req) => {
         if (ids.length) {
           messages.push({ users: ids, title: "Permintaan review", body: `${task.title} · ${lomba}`, cardId: task.card_id });
         }
+      }
+    } else if (ev.type === "catatan" && ev.note_id) {
+      const { data: note } = await asUser
+        .from("notes")
+        .select("id, kind, body, card_id, team_id, author_id, mentions, cards(title)")
+        .eq("id", ev.note_id)
+        .maybeSingle();
+      if (!note || note.author_id !== me.id) continue;
+      // deno-lint-ignore no-explicit-any
+      const lomba = (note as any).cards?.title ?? "lomba";
+      const text = String(note.body ?? "");
+      const short = text.length > 120 ? `${text.slice(0, 117)}...` : text;
+      // Hanya orang yang memang bisa melihat lomba ini yang boleh dikirimi.
+      const { data: members } = await admin
+        .from("team_members")
+        .select("user_id")
+        .eq("team_id", note.team_id)
+        .eq("status", "aktif");
+      const { data: access } = await admin.from("card_access").select("user_id").eq("card_id", note.card_id);
+      const allowed = new Set([...(members ?? []), ...(access ?? [])].map((r) => r.user_id as string));
+      let mentioned: string[] = [];
+      try {
+        const parsed = JSON.parse(String(note.mentions ?? "[]"));
+        if (Array.isArray(parsed)) mentioned = parsed.filter((v) => typeof v === "string" && allowed.has(v));
+      } catch {
+        mentioned = [];
+      }
+      const mentionIds = unique(mentioned, me.id);
+      if (mentionIds.length) {
+        messages.push({ users: mentionIds, title: `Kamu disebut di ${lomba}`, body: short, cardId: note.card_id });
+      }
+      if (note.kind === "keputusan") {
+        const rest = unique([...allowed].filter((id) => !mentionIds.includes(id)), me.id);
+        if (rest.length) messages.push({ users: rest, title: `Keputusan baru · ${lomba}`, body: short, cardId: note.card_id });
       }
     } else if (ev.type === "masukan" && ev.note_id) {
       const { data: note } = await asUser

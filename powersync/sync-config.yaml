@@ -45,6 +45,7 @@ streams:
       - SELECT * FROM tasks WHERE team_id IN my_teams
       - SELECT * FROM notes WHERE team_id IN my_teams
       - SELECT * FROM files WHERE team_id IN my_teams
+      - SELECT * FROM file_folders WHERE team_id IN my_teams
       - SELECT * FROM meeting_polls WHERE team_id IN my_teams
       - SELECT * FROM meeting_poll_options WHERE team_id IN my_teams
       - SELECT * FROM meeting_poll_votes WHERE team_id IN my_teams
@@ -71,5 +72,6 @@ streams:
       - SELECT * FROM tasks WHERE card_id IN my_card_access
       - SELECT * FROM notes WHERE card_id IN my_card_access
       - SELECT * FROM files WHERE card_id IN my_card_access
+      - SELECT * FROM file_folders WHERE card_id IN my_card_access
       - SELECT profiles.* FROM profiles INNER JOIN team_members ON team_members.user_id = profiles.id WHERE team_members.team_id IN my_card_access_teams
       - SELECT profiles.* FROM profiles INNER JOIN card_access ON card_access.user_id = profiles.id WHERE card_access.card_id IN my_card_access

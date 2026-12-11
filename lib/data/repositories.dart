@@ -1,3 +1,4 @@
+import 'dart:convert';
 import 'dart:io';
 import 'dart:typed_data';
 
@@ -5,9 +6,12 @@ import 'package:path/path.dart' as p;
 import 'package:path_provider/path_provider.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 
+import '../domain/guidebook_import.dart';
 import '../domain/templates.dart';
 import '../domain/text_clean.dart';
 import 'backend.dart';
+
+part 'repo_extra.dart';
 
 /// Semua akses data lewat file ini, bukan langsung dari layar.
 /// Kalau nanti cara sinkron berubah, cukup file ini yang disesuaikan.
@@ -200,6 +204,14 @@ class CardRepository {
           cardId, teamId, categoryIds[task.category], task.title, task.attachment ? 1 : 0,
           userId, userId, now, now,
         ]);
+      }
+
+      // Folder berkas awal; bisa diganti nama, ditambah, atau dihapus.
+      for (var i = 0; i < defaultFolders.length; i++) {
+        await tx.execute('''
+          INSERT INTO file_folders (id, card_id, team_id, name, position, created_by, created_at, updated_at)
+          VALUES (uuid(), ?, ?, ?, ?, ?, ?, ?)
+        ''', [cardId, teamId, defaultFolders[i], i, userId, now, now]);
       }
       return cardId;
     });
@@ -521,13 +533,14 @@ class NoteRepository {
     required String kind,
     required String body,
     String? taskId,
+    List<String> mentions = const [],
   }) async {
     final userId = _requireUser();
     final now = nowIso();
     await db.execute('''
-      INSERT INTO notes (id, card_id, team_id, task_id, kind, body, author_id, created_at, updated_at)
-      VALUES (uuid(), ?, ?, ?, ?, ?, ?, ?, ?)
-    ''', [cardId, teamId, taskId, kind, body.trim(), userId, now, now]);
+      INSERT INTO notes (id, card_id, team_id, task_id, kind, body, mentions, author_id, created_at, updated_at)
+      VALUES (uuid(), ?, ?, ?, ?, ?, ?, ?, ?, ?)
+    ''', [cardId, teamId, taskId, kind, body.trim(), mentions.isEmpty ? null : jsonEncode(mentions), userId, now, now]);
   }
 
   Future<void> setPinned(String noteId, bool pinned) => db.execute(
@@ -571,15 +584,17 @@ class FileRepository {
     required String url,
     String category = 'lampiran',
     String? taskId,
+    String? folderId,
   }) async {
     final userId = _requireUser();
     final now = nowIso();
     url = normalizeUrl(url);
     await db.writeTransaction((tx) async {
       await tx.execute('''
-        INSERT INTO files (id, card_id, team_id, task_id, category, title, kind, url, uploaded_by, created_at, updated_at)
-        VALUES (uuid(), ?, ?, ?, ?, ?, 'link', ?, ?, ?, ?)
-      ''', [cardId, teamId, taskId, category, title.trim(), url.trim(), userId, now, now]);
+        INSERT INTO files (id, card_id, team_id, task_id, category, folder_id, title, kind, url, uploaded_by,
+                           created_at, updated_at)
+        VALUES (uuid(), ?, ?, ?, ?, ?, ?, 'link', ?, ?, ?, ?)
+      ''', [cardId, teamId, taskId, category, folderId, title.trim(), url.trim(), userId, now, now]);
       await _completeRequirement(tx, taskId, userId, now);
     });
   }
@@ -595,6 +610,7 @@ class FileRepository {
     String? mimeType,
     String category = 'lampiran',
     String? taskId,
+    String? folderId,
   }) async {
     if (bytes.length > maxUploadBytes) {
       throw StateError('File lebih dari 20 MB. Simpan di Google Drive lalu tempel link-nya.');
@@ -610,10 +626,10 @@ class FileRepository {
     final now = nowIso();
     await db.writeTransaction((tx) async {
       await tx.execute('''
-        INSERT INTO files (id, card_id, team_id, task_id, category, title, kind, storage_path, size_bytes,
+        INSERT INTO files (id, card_id, team_id, task_id, category, folder_id, title, kind, storage_path, size_bytes,
                            mime_type, uploaded_by, created_at, updated_at)
-        VALUES (?, ?, ?, ?, ?, ?, 'upload', ?, ?, ?, ?, ?, ?)
-      ''', [id, cardId, teamId, taskId, category, title.trim(), path, bytes.length, mimeType, userId, now, now]);
+        VALUES (?, ?, ?, ?, ?, ?, ?, 'upload', ?, ?, ?, ?, ?, ?)
+      ''', [id, cardId, teamId, taskId, category, folderId, title.trim(), path, bytes.length, mimeType, userId, now, now]);
       await _completeRequirement(tx, taskId, userId, now);
     });
   }
@@ -922,6 +938,9 @@ class RejectedChangesRepository {
 
   Future<void> clear() => db.execute('DELETE FROM rejected_changes');
 }
+
+/// Folder awal setiap lomba baru.
+const defaultFolders = ['Administrasi', 'Referensi', 'Data primer', 'Data sekunder', 'Deliverable', 'Dokumentasi'];
 
 final teamRepo = TeamRepository();
 final cardRepo = CardRepository();

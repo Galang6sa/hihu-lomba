@@ -6,7 +6,11 @@ import '../data/repositories.dart';
 import '../services/links.dart';
 import 'flows.dart';
 import 'kit.dart';
+import 'decisions_screen.dart';
+import 'gallery.dart';
+import 'lomba_extras.dart';
 import 'manage.dart';
+import 'member_card.dart';
 import 'mascot.dart';
 import 'parts.dart';
 import 'sync_sheet.dart';
@@ -201,6 +205,26 @@ class _TeamScreenState extends State<TeamScreen> {
                           ),
                           const Spacer(),
                           CircleIconButton(
+                            icon: Icons.gavel_rounded,
+                            tooltip: 'Keputusan tim',
+                            onPressed: () => Navigator.push(
+                              context,
+                              MaterialPageRoute<void>(builder: (_) => TeamDecisionsScreen(teamId: widget.teamId)),
+                            ),
+                          ),
+                          const SizedBox(width: 8),
+                          CircleIconButton(
+                            icon: Icons.photo_library_rounded,
+                            tooltip: 'Galeri tim',
+                            onPressed: () => Navigator.push(
+                              context,
+                              MaterialPageRoute<void>(
+                                builder: (_) => GalleryScreen(teamId: widget.teamId, title: 'Galeri ${team['name'] ?? 'tim'}'),
+                              ),
+                            ),
+                          ),
+                          const SizedBox(width: 8),
+                          CircleIconButton(
                             icon: Icons.delete_outline_rounded,
                             tooltip: 'Tempat sampah',
                             onPressed: () => Navigator.push(
@@ -221,7 +245,41 @@ class _TeamScreenState extends State<TeamScreen> {
                         const SizedBox(height: 14),
                         Appear(
                           index: 0,
-                          child: Text(team?['name'] as String? ?? 'Tim', style: context.tt.displayLarge, maxLines: 3),
+                          child: Live<String?>(
+                            stream: () => teamRepo.watchMyRole(widget.teamId),
+                            builder: (context, role) {
+                              final leader = role == 'ketua';
+                              final logo = team['logo_data'] as String?;
+                              return Row(children: [
+                                if (logo != null || leader) ...[
+                                  Pressable(
+                                    onTap: leader
+                                        ? () => logoFlow(context,
+                                            hasLogo: logo != null, save: (data) => lombaExtras.setTeamLogo(widget.teamId, data))
+                                        : null,
+                                    semanticLabel: leader ? 'Atur logo tim' : 'Logo tim',
+                                    child: LogoBadge(
+                                      data: logo,
+                                      size: 56,
+                                      radius: 18,
+                                      fallback: Container(
+                                        decoration: BoxDecoration(
+                                          color: hc.card,
+                                          borderRadius: BorderRadius.circular(18),
+                                          border: Border.all(color: hc.line),
+                                        ),
+                                        child: Icon(Icons.add_photo_alternate_rounded, color: hc.ink3),
+                                      ),
+                                    ),
+                                  ),
+                                  const SizedBox(width: 12),
+                                ],
+                                Expanded(
+                                  child: Text(team['name'] as String? ?? 'Tim', style: context.tt.displayLarge, maxLines: 3),
+                                ),
+                              ]);
+                            },
+                          ),
                         ),
                         if (team != null) ...[
                           const SizedBox(height: 8),
@@ -551,7 +609,7 @@ class MembersScreen extends StatelessWidget {
                     final me = m['user_id'] == currentUserId;
                     final canManage = myRole == 'ketua' && m['status'] == 'aktif' && !me;
                     return Pressable(
-                      onTap: canManage ? () => _memberActions(context, m) : null,
+                      onTap: () => showMemberCard(context, userId: m['user_id'] as String, teamId: teamId),
                       child: Padding(
                         padding: const EdgeInsets.symmetric(vertical: 8),
                         child: Row(children: [
@@ -567,7 +625,13 @@ class MembersScreen extends StatelessWidget {
                           ),
                           if (me) ...[const Tag('Kamu', tone: Tone.blue), const SizedBox(width: 6)],
                           if (m['role'] == 'ketua') const Tag('Ketua', tone: Tone.lime, icon: Icons.star_rounded, strong: true),
-                          if (canManage) Icon(Icons.more_horiz_rounded, color: hc.ink3),
+                          if (canManage)
+                            CircleIconButton(
+                              icon: Icons.more_horiz_rounded,
+                              tooltip: 'Kelola anggota',
+                              size: 40,
+                              onPressed: () => _memberActions(context, m),
+                            ),
                         ]),
                       ),
                     );

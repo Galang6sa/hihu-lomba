@@ -8,6 +8,7 @@ import 'account_screen.dart';
 import 'home_shell.dart';
 import 'kit.dart';
 import 'mascot.dart';
+import 'onboarding.dart';
 import 'theme.dart';
 import 'widgets.dart';
 
@@ -72,6 +73,17 @@ class AuthGate extends StatefulWidget {
 class _AuthGateState extends State<AuthGate> {
   late final Stream<AuthState> _authChanges = supabase.auth.onAuthStateChange;
 
+  /// null = belum dicek; perkenalan trio hanya sekali di HP ini.
+  bool? _introSeen;
+
+  @override
+  void initState() {
+    super.initState();
+    introSeen().then((seen) {
+      if (mounted) setState(() => _introSeen = seen);
+    });
+  }
+
   @override
   Widget build(BuildContext context) {
     return StreamBuilder<AuthState>(
@@ -79,9 +91,11 @@ class _AuthGateState extends State<AuthGate> {
       builder: (context, _) {
         return AnimatedSwitcher(
           duration: const Duration(milliseconds: 300),
-          child: supabase.auth.currentSession == null
-              ? const LoginScreen(key: ValueKey('login'))
-              : const HomeShell(key: ValueKey('home')),
+          child: supabase.auth.currentSession != null
+              ? const HomeShell(key: ValueKey('home'))
+              : _introSeen == false
+                  ? IntroScreen(key: const ValueKey('intro'), onDone: () => setState(() => _introSeen = true))
+                  : const LoginScreen(key: ValueKey('login')),
         );
       },
     );

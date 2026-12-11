@@ -6,3 +6,9 @@ project_id = "hihu-lomba"
 # karena token login memakai kunci JWT asimetris (ES256).
 [functions.kirim-notifikasi]
 verify_jwt = false
+
+[functions.hapus-akun]
+verify_jwt = false
+
+[functions.bersihkan-berkas]
+verify_jwt = false

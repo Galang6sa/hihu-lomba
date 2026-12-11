@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 
+import '../data/backend.dart';
 import '../data/repositories.dart';
 import '../domain/labels.dart';
 import '../update/update_check.dart';
@@ -8,6 +9,8 @@ import 'kit.dart';
 import 'lomba_files.dart';
 import 'mascot.dart';
 import 'parts.dart';
+import 'search_screen.dart';
+import 'timeline_screen.dart';
 import 'theme.dart';
 import 'visuals.dart';
 import 'widgets.dart';
@@ -98,6 +101,8 @@ class _TodayScreenState extends State<TodayScreen> {
                       const SizedBox(height: 12),
                       const Appear(index: 2, child: _StartLomba()),
                     ],
+                    const _RunningLomba(),
+                    const _Unassigned(),
                     if (tasks.isNotEmpty) ...[
                       Appear(
                         index: 2,
@@ -137,6 +142,7 @@ class _TodayScreenState extends State<TodayScreen> {
                       Appear(index: 5, child: _Deadlines(stages: stages)),
                     ],
                     const Appear(index: 6, child: _Pinned()),
+                    const _Activity(),
                   ],
                 );
               },
@@ -190,6 +196,20 @@ class _Header extends StatelessWidget {
     return Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
       Row(children: [
         Expanded(child: Text('Hari ini', style: context.tt.displayLarge)),
+        CircleIconButton(
+          icon: Icons.search_rounded,
+          tooltip: 'Cari',
+          size: 44,
+          onPressed: () => Navigator.push(context, MaterialPageRoute<void>(builder: (_) => const SearchScreen())),
+        ),
+        const SizedBox(width: 6),
+        CircleIconButton(
+          icon: Icons.calendar_month_rounded,
+          tooltip: 'Jadwal',
+          size: 44,
+          onPressed: () => openTimeline(context, title: 'Jadwalku'),
+        ),
+        const SizedBox(width: 8),
         Tooltip(
           message: 'Akun',
           child: Pressable(
@@ -353,6 +373,165 @@ class _Deadlines extends StatelessWidget {
       ),
     );
   }
+}
+
+/// Lomba yang sedang berjalan, digeser ke samping: beranda tidak kosong
+/// walau belum ada tugas yang ditugaskan ke kamu.
+class _RunningLomba extends StatelessWidget {
+  const _RunningLomba();
+
+  @override
+  Widget build(BuildContext context) {
+    return Live<Rows>(
+      stream: cardRepo.watchAllCards,
+      builder: (context, cards) {
+        final running = cards
+            .where((c) => c['archived_at'] == null && c['status'] != 'selesai' && c['my_role'] == 'anggota')
+            .take(6)
+            .toList();
+        if (running.isEmpty) return const SizedBox.shrink();
+        return Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+          SectionTitle('Lomba berjalan', count: running.length),
+          SizedBox(
+            height: 186,
+            child: ListView.separated(
+              scrollDirection: Axis.horizontal,
+              itemCount: running.length,
+              separatorBuilder: (_, __) => const SizedBox(width: 10),
+              itemBuilder: (context, i) => SizedBox(
+                width: 270,
+                child: CompetitionCard(card: running[i], onTap: () => openCard(context, running[i]['id'] as String)),
+              ),
+            ),
+          ),
+        ]);
+      },
+    );
+  }
+}
+
+/// Tugas yang belum punya penanggung jawab: ajakan membagi tugas.
+class _Unassigned extends StatelessWidget {
+  const _Unassigned();
+
+  @override
+  Widget build(BuildContext context) {
+    final hc = context.hc;
+    return Live<Rows>(
+      stream: activityRepo.watchUnassigned,
+      builder: (context, rows) {
+        if (rows.isEmpty) return const SizedBox.shrink();
+        final total = rows.fold<int>(0, (s, r) => s + asInt(r['n']));
+        return Padding(
+          padding: const EdgeInsets.only(top: 12),
+          child: FlatCard(
+            color: hc.tone(Tone.coral).soft,
+            padding: const EdgeInsets.all(14),
+            onTap: () async {
+              final cardId = rows.length == 1
+                  ? rows.first['id'] as String
+                  : await showOptionsSheet<String>(
+                      context,
+                      title: 'Bagi tugas di lomba mana?',
+                      options: [
+                        for (final r in rows)
+                          SheetOption(r['id'] as String, r['title'] as String? ?? 'Lomba', Icons.emoji_events_rounded,
+                              subtitle: '${asInt(r['n'])} tugas belum ada PJ', tone: Tone.coral),
+                      ],
+                    );
+              if (cardId != null && context.mounted) await openCard(context, cardId);
+            },
+            child: Row(children: [
+              const IconTile(Icons.person_search_rounded, tone: Tone.coral, size: 40, strong: true),
+              const SizedBox(width: 12),
+              Expanded(
+                child: Text(
+                  '$total tugas belum ada penanggung jawab${rows.length > 1 ? ' di ${rows.length} lomba' : ''}. Bagi sekarang?',
+                  style: context.tt.titleSmall?.copyWith(color: hc.tone(Tone.coral).ink),
+                ),
+              ),
+              Icon(Icons.chevron_right_rounded, color: hc.tone(Tone.coral).ink),
+            ]),
+          ),
+        );
+      },
+    );
+  }
+}
+
+/// Apa yang baru di tim: catatan, tugas selesai, dan berkas dari beberapa hari terakhir.
+class _Activity extends StatelessWidget {
+  const _Activity();
+
+  @override
+  Widget build(BuildContext context) {
+    final hc = context.hc;
+    return Live<Rows>(
+      stream: activityRepo.watchRecent,
+      builder: (context, rows) {
+        if (rows.isEmpty) return const SizedBox.shrink();
+        return Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+          const SectionTitle('Aktivitas terbaru'),
+          FlatCard(
+            padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 4),
+            child: Column(children: [
+              for (var i = 0; i < rows.length; i++) ...[
+                if (i > 0) Divider(height: 1, indent: 58, color: hc.line),
+                InkWell(
+                  onTap: () => openCard(context, rows[i]['card_id'] as String),
+                  borderRadius: BorderRadius.circular(16),
+                  child: Padding(
+                    padding: const EdgeInsets.all(8),
+                    child: Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                      Avatar(rows[i]['who'] as String?, size: 36),
+                      const SizedBox(width: 12),
+                      Expanded(
+                        child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                          Text(_activityLine(rows[i]), maxLines: 2, overflow: TextOverflow.ellipsis, style: context.tt.bodyMedium),
+                          Text(
+                            '${rows[i]['card_title'] ?? ''} · ${relativeTime(parseTime(rows[i]['at']))}',
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: context.tt.bodySmall?.copyWith(color: hc.ink3),
+                          ),
+                        ]),
+                      ),
+                    ]),
+                  ),
+                ),
+              ],
+            ]),
+          ),
+        ]);
+      },
+    );
+  }
+}
+
+String _activityLine(Map<String, dynamic> r) {
+  final who = r['who_id'] == currentUserId ? 'Kamu' : (r['who'] as String? ?? 'Seseorang');
+  final text = (r['text'] as String? ?? '').replaceAll('\n', ' ');
+  return switch (r['type']) {
+    'catatan' => switch (r['sub']) {
+        'keputusan' => '$who memutuskan: $text',
+        'masukan' => '$who memberi masukan: $text',
+        _ => '$who menulis: $text',
+      },
+    'selesai' => '$who menyelesaikan "$text"',
+    'berkas' => '$who menambah berkas "$text"',
+    _ => text,
+  };
+}
+
+/// "3 jam lalu", "kemarin", atau tanggal.
+String relativeTime(DateTime? t) {
+  if (t == null) return '';
+  final diff = DateTime.now().difference(t);
+  if (diff.inMinutes < 1) return 'baru saja';
+  if (diff.inMinutes < 60) return '${diff.inMinutes} menit lalu';
+  if (diff.inHours < 24) return '${diff.inHours} jam lalu';
+  if (diff.inDays == 1) return 'kemarin';
+  return '${diff.inDays} hari lalu';
 }
 
 /// Untuk pembimbing: tugas yang minta direview dan belum diberi masukan.

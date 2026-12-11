@@ -4,6 +4,7 @@ import 'package:url_launcher/url_launcher.dart';
 
 import '../data/backend.dart';
 import '../data/repositories.dart';
+import '../domain/guidebook_import.dart';
 import '../domain/labels.dart';
 import '../domain/progress.dart';
 import '../domain/templates.dart';
@@ -11,12 +12,16 @@ import '../domain/text_clean.dart';
 import '../services/device_actions.dart';
 import '../services/links.dart';
 import 'flows.dart';
+import 'import_ai.dart';
 import 'kit.dart';
+import 'lomba_extras.dart';
 import 'lomba_files.dart';
 import 'manage.dart';
 import 'mascot.dart';
 import 'parts.dart';
 import 'polls.dart';
+import 'recap.dart';
+import 'timeline_screen.dart';
 import 'reminder_prompt.dart';
 import 'sync_sheet.dart';
 import 'theme.dart';
@@ -119,8 +124,15 @@ class _CardView extends StatelessWidget {
       context,
       title: card['title'] as String? ?? 'Lomba',
       options: [
+        const SheetOption('summary', 'Bagikan ringkasan ke WA', Icons.send_rounded,
+            subtitle: 'Tahap, progres, dan tugas yang belum beres', tone: Tone.lime),
+        const SheetOption('timeline', 'Jadwal (Gantt dan kalender)', Icons.view_timeline_rounded, tone: Tone.blue),
+        const SheetOption('recap', 'Putar recap', Icons.auto_awesome_rounded, subtitle: 'Animasi perjalanan lomba ini', tone: Tone.lavender),
         if (guidebook != null && guidebook.isNotEmpty)
           const SheetOption('guidebook', 'Buka guidebook', Icons.open_in_new_rounded, tone: Tone.blue),
+        if (_canWrite)
+          const SheetOption('import', 'Isi dari guidebook (AI)', Icons.auto_fix_high_rounded,
+              subtitle: 'Tahapan, persyaratan, kriteria, hadiah', tone: Tone.lime),
         if (_isMember && !_archived) ...[
           const SheetOption('invite_pembimbing', 'Undang pembimbing', Icons.school_rounded,
               subtitle: 'Bisa membaca dan memberi masukan', tone: Tone.lavender),
@@ -129,6 +141,8 @@ class _CardView extends StatelessWidget {
         ],
         if (_canWrite)
           const SheetOption('rename', 'Ganti nama lomba', Icons.edit_rounded, tone: Tone.blue),
+        if (_canWrite) const SheetOption('logo', 'Logo lomba', Icons.image_rounded),
+        if (_isMember) const SheetOption('duplicate', 'Duplikat lomba', Icons.copy_all_rounded, subtitle: 'Untuk lomba yang diikuti lagi'),
         if (_isMember || role == 'tamu')
           SheetOption(
             'archive',
@@ -143,6 +157,22 @@ class _CardView extends StatelessWidget {
     );
     if (choice == null || !context.mounted) return;
     switch (choice) {
+      case 'summary':
+        await shareLombaSummary(context, _cardId);
+      case 'timeline':
+        await openTimeline(context, cardId: _cardId, title: card['title'] as String?);
+      case 'recap':
+        await openLombaRecap(context, _cardId);
+      case 'import':
+        await Navigator.push<void>(
+          context,
+          MaterialPageRoute(builder: (_) => ImportGuidebookScreen(cardId: _cardId, teamId: _teamId)),
+        );
+      case 'logo':
+        await logoFlow(context, hasLogo: card['logo_data'] != null, save: (data) => lombaExtras.setCardLogo(_cardId, data));
+      case 'duplicate':
+        final id = await duplicateLombaFlow(context, cardId: _cardId, title: card['title'] as String? ?? 'Lomba');
+        if (id != null && context.mounted) await openCard(context, id);
       case 'guidebook':
         await _openUrl(context, guidebook!);
       case 'invite_pembimbing':
@@ -205,7 +235,21 @@ class _CardView extends StatelessWidget {
             ),
             Padding(
               padding: const EdgeInsets.fromLTRB(hPage, 14, hPage, 0),
-              child: Text(card['title'] as String? ?? '', style: context.tt.displaySmall, maxLines: 2, overflow: TextOverflow.ellipsis),
+              child: Row(children: [
+                if (card['logo_data'] != null) ...[
+                  Pressable(
+                    onTap: _canWrite
+                        ? () => logoFlow(context, hasLogo: true, save: (data) => lombaExtras.setCardLogo(_cardId, data))
+                        : null,
+                    semanticLabel: 'Logo lomba',
+                    child: LogoBadge(data: card['logo_data'] as String?, size: 48, fallback: const SizedBox.shrink()),
+                  ),
+                  const SizedBox(width: 12),
+                ],
+                Expanded(
+                  child: Text(card['title'] as String? ?? '', style: context.tt.displaySmall, maxLines: 2, overflow: TextOverflow.ellipsis),
+                ),
+              ]),
             ),
             const SizedBox(height: 8),
             PillRow(children: [
@@ -526,6 +570,26 @@ class _SummaryTab extends StatelessWidget {
                   index: 0,
                   child: _ProgressHero(card: card, progress: progress, tasks: tasks, readOnly: readOnly),
                 ),
+                if (status == 'selesai') ...[
+                  const SizedBox(height: 12),
+                  FlatCard(
+                    color: context.hc.anchor,
+                    padding: const EdgeInsets.all(16),
+                    onTap: () => openLombaRecap(context, _cardId),
+                    child: Row(children: [
+                      const IconTile(Icons.auto_awesome_rounded, tone: Tone.lime, size: 44, strong: true),
+                      const SizedBox(width: 12),
+                      Expanded(
+                        child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                          Text('Recap lomba ini', style: context.tt.titleMedium?.copyWith(color: context.hc.onAnchor)),
+                          Text('Putar animasi perjalanan tim, lalu bagikan.',
+                              style: context.tt.bodySmall?.copyWith(color: context.hc.onAnchorMuted)),
+                        ]),
+                      ),
+                      Icon(Icons.play_circle_fill_rounded, color: Brand.lime, size: 36),
+                    ]),
+                  ),
+                ],
                 const SectionTitle('Status'),
                 Appear(
                   index: 1,
@@ -544,7 +608,7 @@ class _SummaryTab extends StatelessWidget {
                           icon: Icons.flag_rounded, tone: Tone.lime, onEdit: readOnly ? null : _editField),
                       _FieldRow(card: card, column: 'main_idea', label: 'Ide atau judul utama', hint: 'Satu kalimat',
                           icon: Icons.lightbulb_rounded, tone: Tone.lavender, onEdit: readOnly ? null : _editField),
-                      _FieldRow(card: card, column: 'criteria', label: 'Kriteria penilaian', hint: 'Salin dari guidebook',
+                      _FieldRow(card: card, column: 'criteria', label: 'Catatan kriteria', hint: 'Hal penting dari juri',
                           icon: Icons.checklist_rounded, tone: Tone.blue, onEdit: readOnly ? null : _editField),
                       _FieldRow(card: card, column: 'organizer', label: 'Penyelenggara', hint: 'Mis. BEM Universitas X',
                           icon: Icons.apartment_rounded, tone: Tone.neutral, onEdit: readOnly ? null : _editField),
@@ -553,12 +617,28 @@ class _SummaryTab extends StatelessWidget {
                     ]),
                   ),
                 ),
+                ObjectiveTables(card: card, canEdit: !readOnly),
                 SectionTitle(
                   'Timeline',
                   count: stages.isEmpty ? null : stages.length,
-                  action: readOnly ? null : '+ Tahap',
-                  onAction: readOnly ? null : () => _addStage(context),
+                  action: readOnly ? 'Gantt' : '+ Tahap',
+                  onAction: readOnly
+                      ? () => openTimeline(context, cardId: _cardId, title: card['title'] as String?)
+                      : () => _addStage(context),
                 ),
+                if (stages.isNotEmpty)
+                  Padding(
+                    padding: const EdgeInsets.only(bottom: 10),
+                    child: Align(
+                      alignment: Alignment.centerLeft,
+                      child: PillButton(
+                        label: 'Lihat Gantt dan kalender',
+                        icon: Icons.view_timeline_rounded,
+                        kind: PillKind.soft,
+                        onPressed: () => openTimeline(context, cardId: _cardId, title: card['title'] as String?),
+                      ),
+                    ),
+                  ),
                 Appear(
                   index: 3,
                   child: stages.isEmpty
@@ -1800,6 +1880,34 @@ class _NotesTab extends StatefulWidget {
 class _NotesTabState extends State<_NotesTab> {
   final _body = TextEditingController();
   late String _kind = _kinds.first;
+  String _filter = 'semua';
+
+  /// Orang yang bisa disebut (@nama): anggota tim dan tamu lomba ini.
+  Map<String, String> _people = const {};
+
+  /// Kata setelah "@" yang sedang diketik, atau null.
+  String? get _mentionQuery {
+    final text = _body.text;
+    final sel = _body.selection;
+    final end = sel.isValid && sel.baseOffset <= text.length ? sel.baseOffset : text.length;
+    final before = text.substring(0, end);
+    final at = before.lastIndexOf('@');
+    if (at < 0) return null;
+    if (at > 0 && before[at - 1].trim().isNotEmpty) return null;
+    final query = before.substring(at + 1);
+    if (query.contains('\n') || query.length > 30) return null;
+    return query;
+  }
+
+  void _insertMention(String name) {
+    final text = _body.text;
+    final sel = _body.selection;
+    final end = sel.isValid && sel.baseOffset <= text.length ? sel.baseOffset : text.length;
+    final at = text.substring(0, end).lastIndexOf('@');
+    if (at < 0) return;
+    final next = '${text.substring(0, at)}@$name ${text.substring(end)}';
+    _body.value = TextEditingValue(text: next, selection: TextSelection.collapsed(offset: at + name.length + 2));
+  }
 
   List<String> get _kinds => widget.advisorMode ? const ['masukan', 'komentar'] : const ['catatan', 'keputusan'];
 
@@ -1818,9 +1926,10 @@ class _NotesTabState extends State<_NotesTab> {
   Future<void> _send() async {
     final body = _body.text.trim();
     if (body.isEmpty) return;
+    final mentions = mentionedIds(body, _people).where((id) => id != currentUserId).toList();
     final ok = await runAction(
       context,
-      () => noteRepo.addNote(cardId: widget.cardId, teamId: widget.teamId, kind: _kind, body: body),
+      () => noteRepo.addNote(cardId: widget.cardId, teamId: widget.teamId, kind: _kind, body: body, mentions: mentions),
     );
     if (ok && mounted) {
       _body.clear();
@@ -1876,11 +1985,31 @@ class _NotesTabState extends State<_NotesTab> {
                   ),
                 ]);
               }
-              final pinned = notes.where((n) => n['pinned_at'] != null).toList();
-              final rest = notes.where((n) => n['pinned_at'] == null).toList();
+              final shown = notes.where((n) => switch (_filter) {
+                    'keputusan' => n['kind'] == 'keputusan',
+                    'catatan' => n['kind'] == 'catatan',
+                    'masukan' => n['kind'] == 'masukan' || n['kind'] == 'komentar',
+                    _ => true,
+                  }).toList();
+              final pinned = shown.where((n) => n['pinned_at'] != null).toList();
+              final rest = shown.where((n) => n['pinned_at'] == null).toList();
+              int count(String f) => notes.where((n) => switch (f) {
+                    'keputusan' => n['kind'] == 'keputusan',
+                    'catatan' => n['kind'] == 'catatan',
+                    'masukan' => n['kind'] == 'masukan' || n['kind'] == 'komentar',
+                    _ => true,
+                  }).length;
               return ListView(
                 padding: const EdgeInsets.fromLTRB(hPage, 10, hPage, 16),
                 children: [
+                  PillRow(padding: EdgeInsets.zero, children: [
+                    for (final (key, label) in const [('semua', 'Semua'), ('keputusan', 'Keputusan'), ('catatan', 'Catatan'), ('masukan', 'Masukan')])
+                      if (key == 'semua' || count(key) > 0)
+                        ChoicePill(label: label, count: count(key), selected: _filter == key, onTap: () => setState(() => _filter = key)),
+                  ]),
+                  const SizedBox(height: 12),
+                  if (shown.isEmpty)
+                    Text('Belum ada di kategori ini.', style: context.tt.bodyMedium?.copyWith(color: hc.ink3)),
                   if (pinned.isNotEmpty) ...[
                     Row(children: [
                       Icon(Icons.push_pin_rounded, size: 16, color: hc.ink3),
@@ -1905,6 +2034,29 @@ class _NotesTabState extends State<_NotesTab> {
               child: Padding(
                 padding: const EdgeInsets.fromLTRB(hPage, 10, 12, 10),
                 child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                  Live<Rows>(
+                    stream: () => taskRepo.watchAssignable(widget.cardId, widget.teamId),
+                    builder: (context, people) {
+                      _people = {
+                        for (final m in people)
+                          if ((m['display_name'] as String? ?? '').isNotEmpty) m['user_id'] as String: m['display_name'] as String,
+                      };
+                      final query = _mentionQuery;
+                      if (query == null) return const SizedBox.shrink();
+                      final matches = _people.entries
+                          .where((e) => e.key != currentUserId && e.value.toLowerCase().contains(query.toLowerCase()))
+                          .take(6)
+                          .toList();
+                      if (matches.isEmpty) return const SizedBox.shrink();
+                      return Padding(
+                        padding: const EdgeInsets.only(bottom: 8),
+                        child: PillRow(padding: EdgeInsets.zero, children: [
+                          for (final m in matches)
+                            ChoicePill(label: '@${m.value}', icon: Icons.alternate_email_rounded, selected: false, onTap: () => _insertMention(m.value)),
+                        ]),
+                      );
+                    },
+                  ),
                   Wrap(spacing: 8, children: [
                     for (final kind in _kinds)
                       ChoicePill(

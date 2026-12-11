@@ -55,10 +55,11 @@ Workflow **Terapkan update.md** menggambar ulang ikon dan pratinjaunya, lalu men
 
 | Folder / file | Isi |
 | --- | --- |
-| `.github/workflows/` | `android.yml` (build + rilis APK), `update.yml` (terapkan update.md), `database.yml` (tes DB), `deploy-supabase.yml` (deploy manual) |
+| `.github/workflows/` | `android.yml` (build + rilis APK), `update.yml` (terapkan update.md), `database.yml` (tes DB), `deploy-supabase.yml` (deploy manual), `jaga-backend.yml` (pembersih berkas + penjaga backend) |
+| `tool/android/` | Kode Kotlin (MainActivity, widget "Tugasku") dan resource widget, dipasang oleh `patch_android.py` |
 | `tool/patch_android.py` | Menyesuaikan `android/` hasil `flutter create` (izin, terima share dari WA, link undangan, pengingat, nama app, minSdk) |
 | `docs/gabung/` | Halaman link undangan (GitHub Pages) yang membuka app |
-| `supabase/functions/kirim-notifikasi/` | Edge Function pengirim push FCM |
+| `supabase/functions/` | Edge Function: `kirim-notifikasi` (push), `hapus-akun`, `bersihkan-berkas` |
 | `tool/buat_keystore.sh` | Membuat keystore rilis sekali saja + menampilkan SHA-1 untuk Google Sign-In |
 | `tool/mascot.py` | Sumber trio maskot dan ikon app: menulis `lib/ui/mascot_data.dart`, `assets/launcher/`, dan `docs/gambar/` |
 | `tool/apply_update.py`, `tool/make_update.py` | Menerapkan dan membuat `update.md` |
@@ -116,7 +117,21 @@ commit folder `android/` sendiri, workflow tetap memakainya dan hanya menjalanka
 - **Layar Akun**: ganti nama, daftar tim, prestasi, tema terang/gelap, pengaturan pengingat, status sinkron,
   ukuran berkas offline, cek pembaruan, laporkan masalah, keluar
 
-Belum ada: Google Drive Picker, rekap prestasi untuk dibagikan, web pembimbing.
+- **Stepper** untuk membuat tim (nama, logo, undang) dan lomba baru (jenis, detail, tahapan bertanggal, bagi tugas per kategori)
+- **Bedah guidebook dengan AI**: salin prompt ke ChatGPT/Gemini/Claude, tempel jawabannya, app mengisi tahapan, tanggal,
+  persyaratan, kriteria, dan hadiah (pratinjau dulu). Tanpa API key di app
+- **Objektif dalam tabel**: kriteria penilaian (bobot %, total) dan hadiah per peringkat
+- **Folder berkas bertingkat** seperti Drive (pindah, ganti nama, hapus tanpa kehilangan isi), **galeri foto** per lomba dan per tim,
+  foto dikecilkan otomatis sebelum diunggah, peringatan jika berkas offline lewat 500 MB
+- **Jadwal**: Gantt (batang per hari, tahap = berlian, akhir pekan diarsir, garis hari ini) dan kalender bulan, per lomba dan gabungan
+- **Recap animasi** per lomba dan per tahun (gaya story, bisa dibagikan sebagai gambar)
+- Beranda selalu terisi: lomba berjalan, tugas tanpa PJ, aktivitas terbaru; **pencarian** offline; **daftar keputusan** per lomba dan per tim
+- **@mention** di catatan (notifikasi ke yang disebut), notifikasi keputusan baru; **kartu profil anggota**; **logo tim dan lomba**
+- **Bagikan ringkasan lomba ke WA**, **duplikat lomba** lama, **perkenalan trio** saat pertama dibuka
+- **Widget layar utama** "Tugasku" (3 tugas terdekat), **panduan penghemat baterai**, **hapus akun** dari dalam app
+- Pembersih berkas Storage dan penjaga backend tetap aktif (workflow **Jaga backend**, lihat setup)
+
+Belum ada: Google Drive Picker, web pembimbing.
 
 ## Setup sekali jalan
 
@@ -203,6 +218,7 @@ Settings > Secrets and variables > Actions.
 | Secret | `SUPABASE_ACCESS_TOKEN` | Access token Supabase |
 | Secret | `SUPABASE_DB_PASSWORD` | Password database Supabase |
 | Secret | `RELEASE_TOKEN` | Hanya untuk opsi repo privat |
+| Secret | `CRON_SECRET` | Teks acak untuk workflow Jaga backend (langkah 7) |
 
 Lalu: Actions > **Deploy Supabase** > Run workflow (menerapkan migration), deploy sync config PowerSync,
 dan Actions > **Build Android** > Run workflow.
@@ -221,7 +237,12 @@ Halaman `docs/gabung/` lalu tersedia di `https://<pemilik>.github.io/<repo>/gabu
    ke Variables GitHub `FIREBASE_API_KEY`, `FIREBASE_APP_ID`, `FIREBASE_SENDER_ID`, `FIREBASE_PROJECT_ID`.
 4. Project settings > Service accounts > **Generate new private key**. Isi file JSON-nya disimpan sebagai secret Supabase
    (Edge Functions > Secrets) bernama `FCM_SERVICE_ACCOUNT`. Jangan commit file ini.
-5. Jalankan **Deploy Supabase** (men-deploy function `kirim-notifikasi`) lalu **Build Android**.
+5. Jalankan **Deploy Supabase** (men-deploy semua Edge Function) lalu **Build Android**.
+
+**Pembersih berkas dan penjaga backend (gratis, 2 menit).** Buat satu teks acak (mis. 32 huruf/angka), lalu simpan sebagai
+Secret GitHub `CRON_SECRET` dan sebagai secret Supabase (Edge Functions > Secrets) dengan nama yang sama. Workflow
+**Jaga backend** tiga hari sekali menghapus berkas Storage milik berkas/lomba yang sudah dihapus, sekaligus menjaga
+project Supabase gratis tidak tidur. Coba sekali lewat Actions > Jaga backend > Run workflow.
 
 ### 8. Bagikan APK ke tim (tanpa Play Store)
 

@@ -6,9 +6,11 @@ import '../data/repositories.dart';
 import '../services/push.dart';
 import '../services/reminders.dart';
 import '../update/update_check.dart';
+import 'battery_guide.dart';
 import 'kit.dart';
 import 'lomba_files.dart';
 import 'mascot.dart';
+import 'recap.dart';
 import 'sync_sheet.dart';
 import 'teams_screen.dart';
 import 'theme.dart';
@@ -223,6 +225,26 @@ class _AccountScreenState extends State<AccountScreen> with WidgetsBindingObserv
               ]),
             ),
 
+            // Recap tahunan
+            const SizedBox(height: 18),
+            FlatCard(
+              color: hc.anchor,
+              padding: const EdgeInsets.all(16),
+              onTap: () => openYearRecap(context),
+              child: Row(children: [
+                const IconTile(Icons.auto_awesome_rounded, tone: Tone.lime, size: 44, strong: true),
+                const SizedBox(width: 12),
+                Expanded(
+                  child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                    Text('Recap tahunan', style: context.tt.titleMedium?.copyWith(color: hc.onAnchor)),
+                    Text('Lomba, hasil, tugas, dan rekan terbaik tahun ini dalam animasi.',
+                        style: context.tt.bodySmall?.copyWith(color: hc.onAnchorMuted)),
+                  ]),
+                ),
+                const Icon(Icons.play_circle_fill_rounded, color: Brand.lime, size: 36),
+              ]),
+            ),
+
             // Prestasi
             Live<Rows>(
               stream: accountRepo.watchAchievements,
@@ -325,6 +347,14 @@ class _AccountScreenState extends State<AccountScreen> with WidgetsBindingObserv
                               ]),
                             ),
                           ),
+                          _Row(
+                            icon: Icons.battery_alert_rounded,
+                            tone: Tone.coral,
+                            title: 'Pengingat sering telat?',
+                            subtitle: 'Panduan untuk Xiaomi, OPPO, vivo, Samsung',
+                            divider: true,
+                            onTap: () => Navigator.push(context, MaterialPageRoute<void>(builder: (_) => const BatteryGuideScreen())),
+                          ),
                           if (_notifAllowed == false)
                             _Row(
                               icon: Icons.warning_amber_rounded,
@@ -367,9 +397,11 @@ class _AccountScreenState extends State<AccountScreen> with WidgetsBindingObserv
                   ),
                   _Row(
                     icon: Icons.download_done_rounded,
-                    tone: Tone.lavender,
+                    tone: bytes > offlineWarnBytes ? Tone.coral : Tone.lavender,
                     title: 'Berkas offline',
-                    subtitle: bytes == 0 ? 'Belum ada berkas yang disimpan di HP' : '${formatBytes(bytes)} tersimpan di HP',
+                    subtitle: bytes == 0
+                        ? 'Belum ada berkas yang disimpan di HP'
+                        : '${formatBytes(bytes)} tersimpan di HP${bytes > offlineWarnBytes ? '. Sudah besar, hapus yang tidak perlu' : ''}',
                     divider: true,
                     trailing: bytes == 0
                         ? null
@@ -413,6 +445,13 @@ class _AccountScreenState extends State<AccountScreen> with WidgetsBindingObserv
               large: true,
               expand: true,
               onPressed: () => confirmSignOut(context),
+            ),
+            const SizedBox(height: 12),
+            Center(
+              child: TextButton(
+                onPressed: () => _deleteAccount(context),
+                child: Text('Hapus akun', style: context.tt.labelLarge?.copyWith(color: hc.tone(Tone.coral).ink)),
+              ),
             ),
           ],
         ),
@@ -498,5 +537,31 @@ Future<void> confirmSignOut(BuildContext context) async {
   );
   if (!ok) return;
   if (context.mounted) Navigator.of(context).popUntil((r) => r.isFirst);
+  await signOut();
+}
+
+/// Hapus akun: dua kali konfirmasi, wajib online, lalu keluar.
+Future<void> _deleteAccount(BuildContext context) async {
+  final first = await confirmDialog(
+    context,
+    title: 'Hapus akun?',
+    message: 'Kamu keluar dari semua tim dan lomba. Tugas dan catatanmu tetap ada untuk tim, '
+        'atas nama "Pengguna terhapus". Akun tidak bisa dipulihkan.',
+    confirm: 'Lanjut',
+    pose: Pose.panik,
+    who: Cast.semi,
+  );
+  if (!first || !context.mounted) return;
+  final typed = await askText(
+    context,
+    title: 'Ketik HAPUS untuk konfirmasi',
+    hint: 'HAPUS',
+    confirm: 'Hapus akun',
+    capitalization: TextCapitalization.characters,
+  );
+  if (typed?.trim().toUpperCase() != 'HAPUS' || !context.mounted) return;
+  final ok = await runAction(context, deleteMyAccount);
+  if (!ok || !context.mounted) return;
+  Navigator.of(context).popUntil((r) => r.isFirst);
   await signOut();
 }

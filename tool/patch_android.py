@@ -18,6 +18,10 @@ Dijalankan oleh GitHub Actions setiap build (aman dijalankan berulang kali):
   * mematikan lint rilis (lintVital): lint AGP crash saat menganalisis plugin
     firebase_core (NoSuchMethodError JavaDocParser), padahal tidak memeriksa kode app.
     Analisis kode Dart tetap jalan lewat `flutter analyze` di CI.
+  * widget layar utama "Tugasku": kode Kotlin dan resource dari tool/android
+    (MainActivity dengan channel hihu/widget + TugasWidget)
+  * mirror Maven Central milik Google dipasang sebelum mavenCentral(), karena
+    Maven Central kadang menolak runner GitHub (429 Too Many Requests)
 """
 from __future__ import annotations
 
@@ -80,6 +84,17 @@ RECEIVERS = """        <!-- Pengingat deadline (flutter_local_notifications) -->
 """
 
 DESUGAR_LIB = "com.android.tools:desugar_jdk_libs:2.1.4"
+
+WIDGET_RECEIVER = """        <!-- Widget layar utama "Tugasku" (tool/android/kotlin/TugasWidget.kt) -->
+        <receiver android:name=".TugasWidget" android:exported="false" android:label="@string/hihu_widget_label">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+            </intent-filter>
+            <meta-data android:name="android.appwidget.provider" android:resource="@xml/hihu_widget_info" />
+        </receiver>
+"""
+NATIVE_SRC = ROOT / "tool/android"
+KOTLIN_DIR = ROOT / "android/app/src/main/kotlin/com/hihu/hihu_lomba"
 
 HTTPS_QUERY = """        <intent>
             <action android:name="android.intent.action.VIEW" />
@@ -145,6 +160,12 @@ def patch_manifest() -> None:
 
     if 'android:scheme="hihulomba"' not in text:
         text = insert_in_activity(text, new_tag, LINK_FILTER)
+
+    if ".TugasWidget" not in text:
+        close = text.index("</application>")
+        line_start = text.rfind("\n", 0, close) + 1
+        end = line_start if text[line_start:close].strip() == "" else close
+        text = text[:end] + WIDGET_RECEIVER + text[end:]
 
     if "ScheduledNotificationBootReceiver" not in text:
         close = text.index("</application>")
@@ -244,6 +265,53 @@ def patch_lint() -> None:
     fail("android/build.gradle(.kts) tidak ditemukan")
 
 
+def install_native() -> None:
+    """Menyalin kode Kotlin (MainActivity + widget) dan resource widget."""
+    if not NATIVE_SRC.exists():
+        fail(f"{NATIVE_SRC} tidak ditemukan")
+    main = ROOT / "android/app/src/main"
+    # MainActivity bawaan (Kotlin atau Java, di folder mana pun) diganti milik Hihu.
+    for old in list(main.rglob("MainActivity.kt")) + list(main.rglob("MainActivity.java")):
+        if old.parent != KOTLIN_DIR:
+            old.unlink()
+    KOTLIN_DIR.mkdir(parents=True, exist_ok=True)
+    count = 0
+    for src in (NATIVE_SRC / "kotlin").glob("*.kt"):
+        shutil.copyfile(src, KOTLIN_DIR / src.name)
+        count += 1
+    for src in (NATIVE_SRC / "res").rglob("*"):
+        if src.is_file():
+            target = main / "res" / src.relative_to(NATIVE_SRC / "res")
+            target.parent.mkdir(parents=True, exist_ok=True)
+            shutil.copyfile(src, target)
+            count += 1
+    print(f"patch_android: {count} file native (MainActivity, widget) OK")
+
+
+MAVEN_MIRROR = "https://maven-central.storage-download.googleapis.com/maven2/"
+
+
+def patch_maven_mirror() -> None:
+    """Menambahkan mirror sebelum setiap mavenCentral() di settings dan build root."""
+    changed = 0
+    for name in ("settings.gradle.kts", "build.gradle.kts", "settings.gradle", "build.gradle"):
+        path = ROOT / "android" / name
+        if not path.exists():
+            continue
+        text = path.read_text(encoding="utf-8")
+        if MAVEN_MIRROR in text:
+            continue
+        if name.endswith(".kts"):
+            repl = '\\1maven { url = uri("' + MAVEN_MIRROR + '") }\n\\1mavenCentral()'
+        else:
+            repl = "\\1maven { url '" + MAVEN_MIRROR + "' }\n\\1mavenCentral()"
+        text, n = re.subn(r"^([ \t]*)mavenCentral\(\)", repl, text, flags=re.M)
+        if n:
+            path.write_text(text, encoding="utf-8")
+            changed += n
+    print(f"patch_android: mirror Maven Central di {changed} tempat OK")
+
+
 LAUNCH_BACKGROUND = """<?xml version="1.0" encoding="utf-8"?>
 <!-- Layar pembuka: warna kertas Hihu (dibuat oleh tool/patch_android.py). -->
 <layer-list xmlns:android="http://schemas.android.com/apk/res/android">
@@ -278,4 +346,6 @@ if __name__ == "__main__":
     patch_manifest()
     patch_min_sdk()
     patch_lint()
+    patch_maven_mirror()
+    install_native()
     install_launcher_assets()

@@ -50,6 +50,11 @@ class _LiveState<T> extends State<Live<T>> {
 String errorMessage(Object error) {
   if (error is PostgrestException) return error.message;
   if (error is AuthException) return error.message;
+  if (error is FunctionException) {
+    final details = error.details;
+    if (details is Map && details['error'] != null) return details['error'].toString();
+    return 'Server menolak permintaan (kode ${error.status}). Coba lagi saat online.';
+  }
   if (error is StorageException) {
     final code = error.statusCode ?? '';
     if (code == '413' || error.message.toLowerCase().contains('size')) return 'Berkas terlalu besar (maksimal 20 MB).';

@@ -8,6 +8,7 @@ import '../data/backend.dart';
 import '../data/repositories.dart';
 import '../domain/labels.dart';
 import 'app_events.dart';
+import 'widget_sync.dart';
 
 /// Pengingat deadline lokal: dijadwalkan di HP, jadi tetap jalan tanpa sinyal
 /// dan tanpa server. Memakai jadwal tidak tepat waktu (bisa mundur beberapa
@@ -134,6 +135,8 @@ class _Item {
 
 /// Menyusun ulang semua jadwal pengingat dari data di HP.
 Future<void> rescheduleReminders() async {
+  // Widget layar utama ikut diperbarui setiap data tugas berubah.
+  unawaited(updateHomeWidget());
   if (!_ready || currentUserId == null) return;
   try {
     await _plugin.cancelAllPendingNotifications();

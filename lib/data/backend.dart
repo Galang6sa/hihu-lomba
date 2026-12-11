@@ -10,6 +10,7 @@ import 'package:supabase_flutter/supabase_flutter.dart';
 import '../app_config.dart';
 import '../services/push.dart';
 import '../services/reminders.dart';
+import '../services/widget_sync.dart';
 import 'schema.dart';
 
 /// Database lokal (satu instance untuk seluruh app).
@@ -69,6 +70,7 @@ Future<void> signOut() async {
   // Lepas token push selagi sesi masih ada, lalu hapus jadwal pengingat.
   await stopPush();
   await stopReminders();
+  await clearHomeWidget();
   try {
     await GoogleSignIn.instance.signOut();
   } catch (e) {
@@ -110,8 +112,12 @@ void _collectPushEvent(CrudEntry op, List<Map<String, String>> events) {
     }
   } else if (op.table == 'notes' && op.op == UpdateType.put) {
     final kind = data['kind'];
+    final mentions = data['mentions'];
     if (data['task_id'] is String && (kind == 'masukan' || kind == 'komentar')) {
       events.add({'type': 'masukan', 'note_id': op.id});
+    } else if (kind == 'keputusan' || (mentions is String && mentions.length > 2)) {
+      // Keputusan baru, atau catatan yang menyebut @nama.
+      events.add({'type': 'catatan', 'note_id': op.id});
     }
   }
 }

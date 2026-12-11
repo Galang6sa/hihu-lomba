@@ -450,5 +450,51 @@ select tes.check((select count(*) from public.device_tokens) = 0, 'token push mi
 select tes.expect_error('select public.purge_deleted_cards()', '42501',
   'pembersihan tempat sampah tidak bisa dipanggil dari app');
 
+-- ------------------------------------------------------------------
+-- Folder berkas, mention, hapus akun
+-- ------------------------------------------------------------------
+reset role; select set_config('request.jwt.claim.sub', :'userB', false) as _ \gset
+set role authenticated;
+insert into public.file_folders (card_id, team_id, name) values (:'card1', :'team', 'Deliverable') returning id as folder1 \gset
+insert into public.file_folders (card_id, team_id, parent_id, name) values (:'card1', :'team', :'folder1', 'Draf') returning id as folder2 \gset
+select tes.expect_error(format('update public.file_folders set parent_id = %L where id = %L', :'folder2', :'folder1'),
+  '23514', 'folder tidak bisa dipindah ke dalam subfoldernya sendiri');
+insert into public.files (card_id, team_id, folder_id, title, kind, url) values (:'card1', :'team', :'folder2', 'Draf bab 1', 'link', 'https://contoh.id/draf');
+select tes.check((select count(*) from public.files where folder_id = :'folder2') = 1, 'berkas bisa masuk subfolder');
+insert into public.notes (card_id, team_id, kind, body, mentions) values (:'card1', :'team', 'catatan', 'Tolong cek @Eka', format('["%s"]', :'userE'))
+  returning id as note_mention \gset
+select tes.expect_error(format('update public.notes set mentions = null where id = %L', :'note_mention'), '23514',
+  'daftar sebutan catatan tidak bisa diedit');
+
+reset role; select set_config('request.jwt.claim.sub', :'userC', false) as _ \gset
+set role authenticated;
+select tes.check((select count(*) from public.file_folders where card_id = :'card1') >= 2, 'pembimbing melihat folder lomba bimbingannya');
+select tes.expect_error(format('insert into public.file_folders (card_id, team_id, name) values (%L, %L, %L)', :'card1', :'team', 'X'),
+  '42501', 'pembimbing tidak bisa membuat folder');
+
+reset role; select set_config('request.jwt.claim.sub', :'userD', false) as _ \gset
+set role authenticated;
+select tes.check((select count(*) from public.file_folders) = 0, 'orang luar tidak melihat folder');
+select tes.expect_error('select count(*) from public.storage_cleanup', '42501', 'antrean pembersihan tidak terbuka untuk app');
+
+reset role;
+delete from public.files where title = 'Draf bab 1';
+insert into public.files (card_id, team_id, title, kind, storage_path) values (:'card1', :'team', 'Foto', 'upload', 'x/y/foto.jpg');
+delete from public.files where storage_path = 'x/y/foto.jpg';
+select tes.check((select count(*) from public.storage_cleanup where path = 'x/y/foto.jpg') = 1, 'berkas unggahan yang terhapus masuk antrean pembersihan');
+
+-- F (tamu) menghapus akunnya: keluar dari semua akses, nama dianonimkan.
+reset role; select set_config('request.jwt.claim.sub', :'userF', false) as _ \gset
+set role authenticated;
+select public.delete_my_account() as _ \gset
+reset role;
+select tes.check((select display_name from public.profiles where id = :'userF') = 'Pengguna terhapus', 'hapus akun menganonimkan nama');
+select tes.check((select count(*) from public.card_access where user_id = :'userF') = 0, 'hapus akun mencabut akses lomba');
+
+-- E (ketua satu-satunya, tim masih punya anggota) tidak bisa langsung menghapus akun.
+select set_config('request.jwt.claim.sub', :'userE', false) as _ \gset
+set role authenticated;
+select tes.expect_error('select public.delete_my_account()', '23514', 'ketua terakhir harus menunjuk ketua lain dulu');
+
 reset role;
 \echo 'SEMUA TES LULUS'

@@ -1,0 +1,648 @@
+part of 'repositories.dart';
+
+// ---------------------------------------------------------------------------
+// Folder berkas bertingkat
+// ---------------------------------------------------------------------------
+
+class FolderRepository {
+  /// Semua folder satu lomba (untuk pemilih folder dan jalur).
+  Stream<Rows> watchAll(String cardId) => _watch(
+      'SELECT id, parent_id, name, position FROM file_folders WHERE card_id = ? ORDER BY position, name COLLATE NOCASE',
+      [cardId]);
+
+  /// Isi satu folder (null = akar lomba), dengan jumlah isinya.
+  Stream<Rows> watchChildren(String cardId, String? parentId) => _watch('''
+    SELECT f.id, f.parent_id, f.name, f.position,
+           (SELECT COUNT(*) FROM files x WHERE x.folder_id = f.id AND x.deleted_at IS NULL) AS file_count,
+           (SELECT COUNT(*) FROM file_folders y WHERE y.parent_id = f.id) AS folder_count
+    FROM file_folders f
+    WHERE f.card_id = ?1 AND ((?2 IS NULL AND f.parent_id IS NULL) OR f.parent_id = ?2)
+    ORDER BY f.position, f.name COLLATE NOCASE
+  ''', [cardId, parentId]);
+
+  /// Berkas di satu folder (null = akar; termasuk berkas yang foldernya belum sampai).
+  Stream<Rows> watchFiles(String cardId, String? folderId) => _watch('''
+    SELECT f.*, o.local_path, p.display_name AS uploader_name
+    FROM files f
+    LEFT JOIN offline_files o ON o.id = f.id
+    LEFT JOIN profiles p ON p.id = f.uploaded_by
+    WHERE f.card_id = ?1 AND f.deleted_at IS NULL
+      AND ((?2 IS NULL AND (f.folder_id IS NULL OR NOT EXISTS (SELECT 1 FROM file_folders d WHERE d.id = f.folder_id)))
+           OR f.folder_id = ?2)
+    ORDER BY f.created_at DESC
+  ''', [cardId, folderId]);
+
+  Stream<int> watchFileCount(String cardId) =>
+      _watch('SELECT COUNT(*) AS n FROM files WHERE card_id = ? AND deleted_at IS NULL', [cardId])
+          .map((r) => r.isEmpty ? 0 : (r.first['n'] as num? ?? 0).toInt());
+
+  Future<String> create({required String cardId, required String teamId, String? parentId, required String name}) async {
+    final userId = _requireUser();
+    final now = nowIso();
+    final id = (await db.get('SELECT uuid() AS id'))['id'] as String;
+    final next = await db.get(
+        'SELECT COALESCE(MAX(position), -1) + 1 AS p FROM file_folders WHERE card_id = ?1 AND ((?2 IS NULL AND parent_id IS NULL) OR parent_id = ?2)',
+        [cardId, parentId]);
+    await db.execute('''
+      INSERT INTO file_folders (id, card_id, team_id, parent_id, name, position, created_by, created_at, updated_at)
+      VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
+    ''', [id, cardId, teamId, parentId, name.trim(), (next['p'] as num? ?? 0).toInt(), userId, now, now]);
+    return id;
+  }
+
+  Future<void> rename(String folderId, String name) =>
+      db.execute('UPDATE file_folders SET name = ?, updated_at = ? WHERE id = ?', [name.trim(), nowIso(), folderId]);
+
+  /// Menghapus folder tanpa kehilangan isi: subfolder dan berkasnya naik ke induk.
+  Future<void> delete(String folderId) => db.writeTransaction((tx) async {
+        final row = await tx.getOptional('SELECT parent_id FROM file_folders WHERE id = ?', [folderId]);
+        if (row == null) return;
+        final parent = row['parent_id'] as String?;
+        final now = nowIso();
+        await tx.execute('UPDATE file_folders SET parent_id = ?, updated_at = ? WHERE parent_id = ?', [parent, now, folderId]);
+        await tx.execute('UPDATE files SET folder_id = ?, updated_at = ? WHERE folder_id = ?', [parent, now, folderId]);
+        await tx.execute('DELETE FROM file_folders WHERE id = ?', [folderId]);
+      });
+
+  /// Id folder ini beserta semua turunannya (untuk mencegah folder masuk ke dirinya sendiri).
+  Future<Set<String>> descendants(String folderId) async {
+    final rows = await db.getAll('''
+      WITH RECURSIVE sub(id) AS (
+        SELECT id FROM file_folders WHERE id = ?
+        UNION ALL
+        SELECT f.id FROM file_folders f JOIN sub ON f.parent_id = sub.id
+      )
+      SELECT id FROM sub
+    ''', [folderId]);
+    return rows.map((r) => r['id'] as String).toSet();
+  }
+
+  Future<void> moveFolder(String folderId, String? newParentId) async {
+    if (newParentId != null && (await descendants(folderId)).contains(newParentId)) {
+      throw StateError('Folder tidak bisa dipindah ke dalam dirinya sendiri.');
+    }
+    await db.execute('UPDATE file_folders SET parent_id = ?, updated_at = ? WHERE id = ?', [newParentId, nowIso(), folderId]);
+  }
+
+  Future<void> moveFile(String fileId, String? folderId) =>
+      db.execute('UPDATE files SET folder_id = ?, updated_at = ? WHERE id = ?', [folderId, nowIso(), fileId]);
+
+  /// Jalur dari akar sampai folder ini (untuk breadcrumb).
+  Future<Rows> path(String folderId) async {
+    final rows = await db.getAll('''
+      WITH RECURSIVE up(id, parent_id, name, depth) AS (
+        SELECT id, parent_id, name, 0 FROM file_folders WHERE id = ?
+        UNION ALL
+        SELECT f.id, f.parent_id, f.name, up.depth + 1 FROM file_folders f JOIN up ON f.id = up.parent_id
+        WHERE up.depth < 20
+      )
+      SELECT id, name FROM up ORDER BY depth DESC
+    ''', [folderId]);
+    return rows.map((r) => Map<String, dynamic>.of(r)).toList();
+  }
+
+  /// Folder di akar lomba dengan nama ini (tanpa beda huruf besar), dibuat jika belum ada.
+  Future<String> ensureRoot({required String cardId, required String teamId, required String name}) async {
+    final row = await db.getOptional(
+        'SELECT id FROM file_folders WHERE card_id = ? AND parent_id IS NULL AND lower(name) = lower(?) LIMIT 1',
+        [cardId, name]);
+    if (row != null) return row['id'] as String;
+    return create(cardId: cardId, teamId: teamId, name: name);
+  }
+
+  Future<String?> findRoot(String cardId, String name) async => (await db.getOptional(
+          'SELECT id FROM file_folders WHERE card_id = ? AND parent_id IS NULL AND lower(name) = lower(?) LIMIT 1',
+          [cardId, name]))?['id'] as String?;
+
+  /// Foto unggahan satu lomba, atau semua lomba satu tim.
+  Stream<Rows> watchPhotos({String? cardId, String? teamId}) => _watch('''
+    SELECT f.id, f.card_id, f.title, f.storage_path, f.size_bytes, f.created_at, f.kind, f.mime_type,
+           o.local_path, c.title AS card_title, p.display_name AS uploader_name
+    FROM files f
+    JOIN cards c ON c.id = f.card_id
+    LEFT JOIN offline_files o ON o.id = f.id
+    LEFT JOIN profiles p ON p.id = f.uploaded_by
+    WHERE f.deleted_at IS NULL AND f.kind = 'upload' AND f.mime_type LIKE 'image/%'
+      AND c.deleted_at IS NULL
+      AND (?1 IS NULL OR f.card_id = ?1) AND (?2 IS NULL OR f.team_id = ?2)
+    ORDER BY f.created_at DESC
+  ''', [cardId, teamId]);
+}
+
+// ---------------------------------------------------------------------------
+// Isi lomba tambahan: tabel objektif, logo, tanggal mulai, duplikat, impor AI
+// ---------------------------------------------------------------------------
+
+class LombaExtras {
+  Future<void> setCriteria(String cardId, List<CriteriaRow> rows) =>
+      cardRepo.updateFields(cardId, {'criteria_table': encodeCriteria(rows)});
+
+  Future<void> setPrizes(String cardId, List<PrizeRow> rows) =>
+      cardRepo.updateFields(cardId, {'prizes_table': encodePrizes(rows)});
+
+  Future<void> setCardLogo(String cardId, String? base64) => cardRepo.updateFields(cardId, {'logo_data': base64});
+
+  /// Logo tim (khusus ketua; aturan yang sama ada di server). Tim yang baru
+  /// dibuat mungkin belum sampai ke HP, jadi logonya dikirim langsung.
+  Future<void> setTeamLogo(String teamId, String? base64) async {
+    final local = await db.getOptional('SELECT id FROM teams WHERE id = ?', [teamId]);
+    if (local != null) {
+      await db.execute('UPDATE teams SET logo_data = ?, updated_at = ? WHERE id = ?', [base64, nowIso(), teamId]);
+    } else {
+      await supabase.from('teams').update({'logo_data': base64}).eq('id', teamId);
+    }
+  }
+
+  /// Kode gabung tim baru (langsung dari server; data HP mungkin belum sampai).
+  Future<String?> joinCode(String teamId) async {
+    final local = await db.getOptional('SELECT join_code FROM teams WHERE id = ?', [teamId]);
+    if (local?['join_code'] != null) return local!['join_code'] as String;
+    final row = await supabase.from('teams').select('join_code').eq('id', teamId).maybeSingle();
+    return row?['join_code'] as String?;
+  }
+
+  /// Merapikan lomba baru dari stepper: tahapan + tanggal, detail, hasil bedah
+  /// guidebook, dan penanggung jawab per kategori.
+  Future<void> setupNewLomba({
+    required String cardId,
+    required String teamId,
+    required List<(String, DateTime?)> stages,
+    Map<String, Object?> fields = const {},
+    GuidebookImport? imported,
+    Map<String, String> assignments = const {},
+  }) async {
+    final now = nowIso();
+    await db.writeTransaction((tx) async {
+      await tx.execute('DELETE FROM card_stages WHERE card_id = ?', [cardId]);
+      for (var i = 0; i < stages.length; i++) {
+        final (title, due) = stages[i];
+        if (title.trim().isEmpty) continue;
+        await tx.execute('''
+          INSERT INTO card_stages (id, card_id, team_id, title, due_at, position, created_at, updated_at)
+          VALUES (uuid(), ?, ?, ?, ?, ?, ?, ?)
+        ''', [cardId, teamId, title.trim(), due?.toUtc().toIso8601String(), i, now, now]);
+      }
+    });
+    if (fields.isNotEmpty) await cardRepo.updateFields(cardId, fields);
+    if (imported != null) {
+      await applyImport(
+        cardId: cardId,
+        teamId: teamId,
+        data: GuidebookImport(
+          organizer: imported.organizer,
+          guidebookUrl: imported.guidebookUrl,
+          theme: imported.theme,
+          requirements: imported.requirements,
+          deliverables: imported.deliverables,
+          criteria: imported.criteria,
+          prizes: imported.prizes,
+          notes: imported.notes,
+        ),
+      );
+    }
+    for (final e in assignments.entries) {
+      final row = await db.getOptional(
+          'SELECT id FROM task_categories WHERE card_id = ? AND lower(name) = lower(?) LIMIT 1', [cardId, e.key]);
+      if (row != null) await assignCategory(cardId: cardId, categoryId: row['id'] as String, userId: e.value);
+    }
+  }
+
+  Future<void> setStart(String taskId, DateTime? start) => db.execute(
+      'UPDATE tasks SET starts_at = ?, updated_by = ?, updated_at = ? WHERE id = ?',
+      [start?.toUtc().toIso8601String(), currentUserId, nowIso(), taskId]);
+
+  /// Menyalin lomba (tanpa tanggal, hasil, penugasan, catatan, dan berkas)
+  /// ke tim [teamId]. Cocok untuk lomba yang diikuti tiap tahun.
+  Future<String> duplicate({required String sourceCardId, required String teamId}) async {
+    final userId = _requireUser();
+    final now = nowIso();
+    return db.writeTransaction((tx) async {
+      Future<String> newId() async => (await tx.get('SELECT uuid() AS id'))['id'] as String;
+      final src = await tx.get('SELECT * FROM cards WHERE id = ?', [sourceCardId]);
+      final cardId = await newId();
+      final title = '${src['title'] ?? 'Lomba'} (salinan)';
+      await tx.execute('''
+        INSERT INTO cards (id, team_id, title, organizer, guidebook_url, kind, status, target, criteria, main_idea,
+                           criteria_table, prizes_table, logo_data, created_by, updated_by, created_at, updated_at)
+        VALUES (?, ?, ?, ?, ?, ?, 'diincar', ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+      ''', [
+        cardId, teamId, title.length > 160 ? title.substring(0, 160) : title, src['organizer'], src['guidebook_url'],
+        src['kind'] ?? 'lainnya', src['target'], src['criteria'], src['main_idea'], src['criteria_table'],
+        src['prizes_table'], src['logo_data'], userId, userId, now, now,
+      ]);
+
+      final categoryMap = <String, String>{};
+      for (final c in await tx.getAll('SELECT id, name, position FROM task_categories WHERE card_id = ? ORDER BY position', [sourceCardId])) {
+        final id = await newId();
+        categoryMap[c['id'] as String] = id;
+        await tx.execute('''
+          INSERT INTO task_categories (id, card_id, team_id, name, position, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?)
+        ''', [id, cardId, teamId, c['name'], c['position'], now, now]);
+      }
+      final stageMap = <String, String>{};
+      for (final s in await tx.getAll('SELECT id, title, position FROM card_stages WHERE card_id = ? ORDER BY position', [sourceCardId])) {
+        final id = await newId();
+        stageMap[s['id'] as String] = id;
+        await tx.execute('''
+          INSERT INTO card_stages (id, card_id, team_id, title, position, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?)
+        ''', [id, cardId, teamId, s['title'], s['position'], now, now]);
+      }
+      for (final t in await tx.getAll(
+          'SELECT title, description, category_id, stage_id, requires_attachment FROM tasks WHERE card_id = ? AND deleted_at IS NULL ORDER BY created_at',
+          [sourceCardId])) {
+        await tx.execute('''
+          INSERT INTO tasks (id, card_id, team_id, category_id, stage_id, title, description, requires_attachment,
+                             created_by, updated_by, created_at, updated_at)
+          VALUES (uuid(), ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+        ''', [
+          cardId, teamId, categoryMap[t['category_id']], stageMap[t['stage_id']], t['title'], t['description'],
+          asIntValue(t['requires_attachment']), userId, userId, now, now,
+        ]);
+      }
+      // Struktur folder (tanpa isinya), induk lebih dulu.
+      final folders = await tx.getAll('SELECT id, parent_id, name, position FROM file_folders WHERE card_id = ?', [sourceCardId]);
+      final folderMap = <String, String>{};
+      var pending = folders.map((f) => Map<String, dynamic>.of(f)).toList();
+      for (var guard = 0; pending.isNotEmpty && guard < 20; guard++) {
+        final next = <Map<String, dynamic>>[];
+        for (final f in pending) {
+          final parent = f['parent_id'] as String?;
+          if (parent != null && !folderMap.containsKey(parent)) {
+            next.add(f);
+            continue;
+          }
+          final id = await newId();
+          folderMap[f['id'] as String] = id;
+          await tx.execute('''
+            INSERT INTO file_folders (id, card_id, team_id, parent_id, name, position, created_by, created_at, updated_at)
+            VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
+          ''', [id, cardId, teamId, parent == null ? null : folderMap[parent], f['name'], f['position'], userId, now, now]);
+        }
+        pending = next;
+      }
+      return cardId;
+    });
+  }
+
+  /// Menerapkan hasil bedah guidebook ke lomba. Tahapan yang namanya sudah ada
+  /// hanya diberi tanggal; yang belum ada ditambahkan. Persyaratan dan berkas
+  /// wajib menjadi to-do yang selesai saat dilampiri.
+  Future<void> applyImport({
+    required String cardId,
+    required String teamId,
+    required GuidebookImport data,
+    bool replaceStages = false,
+  }) async {
+    final userId = _requireUser();
+    final now = nowIso();
+    await db.writeTransaction((tx) async {
+      final card = await tx.get('SELECT * FROM cards WHERE id = ?', [cardId]);
+      String? keep(Object? current, String? incoming) {
+        final c = current as String?;
+        if (c != null && c.trim().isNotEmpty) return c;
+        return incoming;
+      }
+
+      await tx.execute('''
+        UPDATE cards SET organizer = ?, guidebook_url = ?, main_idea = ?, criteria_table = ?, prizes_table = ?,
+                         updated_by = ?, updated_at = ?
+        WHERE id = ?
+      ''', [
+        keep(card['organizer'], data.organizer),
+        keep(card['guidebook_url'], data.guidebookUrl),
+        keep(card['main_idea'], data.theme),
+        data.criteria.isEmpty ? card['criteria_table'] : encodeCriteria(data.criteria),
+        data.prizes.isEmpty ? card['prizes_table'] : encodePrizes(data.prizes),
+        userId, now, cardId,
+      ]);
+
+      if (data.stages.isNotEmpty) {
+        if (replaceStages) {
+          await tx.execute('UPDATE tasks SET stage_id = NULL WHERE card_id = ?', [cardId]);
+          await tx.execute('DELETE FROM card_stages WHERE card_id = ?', [cardId]);
+        }
+        final existing = await tx.getAll('SELECT id, title FROM card_stages WHERE card_id = ?', [cardId]);
+        var position = (await tx.get('SELECT COALESCE(MAX(position), -1) + 1 AS p FROM card_stages WHERE card_id = ?', [cardId]))['p'] as int? ?? 0;
+        for (final s in data.stages) {
+          final due = s.due?.toUtc().toIso8601String();
+          final match = existing.where((e) => (e['title'] as String? ?? '').toLowerCase() == s.title.toLowerCase());
+          if (match.isNotEmpty) {
+            if (due != null) {
+              await tx.execute('UPDATE card_stages SET due_at = ?, updated_at = ? WHERE id = ?', [due, now, match.first['id']]);
+            }
+          } else {
+            await tx.execute('''
+              INSERT INTO card_stages (id, card_id, team_id, title, due_at, position, created_at, updated_at)
+              VALUES (uuid(), ?, ?, ?, ?, ?, ?, ?)
+            ''', [cardId, teamId, s.title, due, position++, now, now]);
+          }
+        }
+      }
+
+      Future<String?> category(String name) async {
+        final row = await tx.getOptional(
+            'SELECT id FROM task_categories WHERE card_id = ? AND lower(name) = lower(?) LIMIT 1', [cardId, name]);
+        if (row != null) return row['id'] as String;
+        final id = (await tx.get('SELECT uuid() AS id'))['id'] as String;
+        final pos = (await tx.get('SELECT COALESCE(MAX(position), -1) + 1 AS p FROM task_categories WHERE card_id = ?', [cardId]))['p'];
+        await tx.execute('''
+          INSERT INTO task_categories (id, card_id, team_id, name, position, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?)
+        ''', [id, cardId, teamId, name, pos, now, now]);
+        return id;
+      }
+
+      Future<void> addRequirements(List<String> titles, String categoryName) async {
+        if (titles.isEmpty) return;
+        final categoryId = await category(categoryName);
+        final existing = (await tx.getAll('SELECT title FROM tasks WHERE card_id = ? AND deleted_at IS NULL', [cardId]))
+            .map((r) => (r['title'] as String? ?? '').toLowerCase())
+            .toSet();
+        for (final title in titles) {
+          if (existing.contains(title.toLowerCase())) continue;
+          await tx.execute('''
+            INSERT INTO tasks (id, card_id, team_id, category_id, title, requires_attachment, created_by, updated_by, created_at, updated_at)
+            VALUES (uuid(), ?, ?, ?, ?, 1, ?, ?, ?, ?)
+          ''', [cardId, teamId, categoryId, title.length > 200 ? title.substring(0, 200) : title, userId, userId, now, now]);
+        }
+      }
+
+      await addRequirements(data.requirements, 'Administrasi');
+      await addRequirements(data.deliverables, 'Berkas wajib');
+
+      if (data.notes.isNotEmpty) {
+        final body = 'Catatan penting dari guidebook:\n${data.notes.map((n) => '• $n').join('\n')}';
+        await tx.execute('''
+          INSERT INTO notes (id, card_id, team_id, kind, body, author_id, created_at, updated_at)
+          VALUES (uuid(), ?, ?, 'catatan', ?, ?, ?, ?)
+        ''', [cardId, teamId, body.length > 10000 ? body.substring(0, 10000) : body, userId, now, now]);
+      }
+    });
+  }
+
+  /// Menugaskan semua tugas yang belum ada PJ di satu kategori ke satu orang.
+  Future<void> assignCategory({required String cardId, required String categoryId, required String userId}) => db.execute('''
+        UPDATE tasks SET assignee_id = ?, updated_by = ?, updated_at = ?
+        WHERE card_id = ? AND category_id = ? AND assignee_id IS NULL AND deleted_at IS NULL AND done_at IS NULL
+      ''', [userId, currentUserId, nowIso(), cardId, categoryId]);
+}
+
+int asIntValue(Object? v) => v is int ? v : (v is num ? v.toInt() : (v == true ? 1 : 0));
+
+// ---------------------------------------------------------------------------
+// Beranda: aktivitas terbaru dan tugas tanpa PJ
+// ---------------------------------------------------------------------------
+
+class ActivityRepository {
+  /// Catatan, tugas selesai, dan berkas baru dari semua lomba yang terlihat.
+  Stream<Rows> watchRecent({int days = 4, int limit = 8}) {
+    final since = DateTime.now().toUtc().subtract(Duration(days: days)).toIso8601String();
+    return _watch('''
+      SELECT * FROM (
+        SELECT 'catatan' AS type, n.id, n.card_id, c.title AS card_title, n.kind AS sub,
+               substr(n.body, 1, 140) AS text, p.display_name AS who, n.author_id AS who_id, n.created_at AS at
+        FROM notes n JOIN cards c ON c.id = n.card_id LEFT JOIN profiles p ON p.id = n.author_id
+        WHERE n.deleted_at IS NULL AND c.deleted_at IS NULL AND julianday(n.created_at) >= julianday(?1)
+        UNION ALL
+        SELECT 'selesai', t.id, t.card_id, c.title, NULL, t.title, p.display_name, t.done_by, t.done_at
+        FROM tasks t JOIN cards c ON c.id = t.card_id LEFT JOIN profiles p ON p.id = t.done_by
+        WHERE t.deleted_at IS NULL AND t.done_at IS NOT NULL AND c.deleted_at IS NULL AND julianday(t.done_at) >= julianday(?1)
+        UNION ALL
+        SELECT 'berkas', f.id, f.card_id, c.title, f.kind, f.title, p.display_name, f.uploaded_by, f.created_at
+        FROM files f JOIN cards c ON c.id = f.card_id LEFT JOIN profiles p ON p.id = f.uploaded_by
+        WHERE f.deleted_at IS NULL AND c.deleted_at IS NULL AND julianday(f.created_at) >= julianday(?1)
+      )
+      ORDER BY julianday(at) DESC
+      LIMIT ?2
+    ''', [since, limit]);
+  }
+
+  /// Lomba aktif di timku yang masih punya tugas tanpa PJ.
+  Stream<Rows> watchUnassigned() => _watch('''
+    SELECT c.id, c.title, COUNT(*) AS n
+    FROM tasks t
+    JOIN cards c ON c.id = t.card_id
+    JOIN team_members m ON m.team_id = c.team_id AND m.user_id = ? AND m.status = 'aktif'
+    WHERE t.assignee_id IS NULL AND t.done_at IS NULL AND t.deleted_at IS NULL
+      AND c.deleted_at IS NULL AND c.archived_at IS NULL AND c.status != 'selesai'
+    GROUP BY c.id, c.title
+    ORDER BY n DESC
+  ''', [currentUserId]);
+
+  /// Keputusan di semua lomba satu tim, terbaru dulu.
+  Stream<Rows> watchTeamDecisions(String teamId) => _watch('''
+    SELECT n.id, n.body, n.created_at, n.pinned_at, n.card_id, c.title AS card_title, p.display_name AS author_name
+    FROM notes n
+    JOIN cards c ON c.id = n.card_id
+    LEFT JOIN profiles p ON p.id = n.author_id
+    WHERE n.team_id = ? AND n.kind = 'keputusan' AND n.deleted_at IS NULL AND c.deleted_at IS NULL
+    ORDER BY n.created_at DESC
+  ''', [teamId]);
+}
+
+// ---------------------------------------------------------------------------
+// Pencarian offline
+// ---------------------------------------------------------------------------
+
+class SearchRepository {
+  Future<Rows> search(String query) async {
+    final q = query.trim();
+    if (q.length < 2) return [];
+    final like = '%${q.replaceAll('%', '').replaceAll('_', '')}%';
+    final rows = await db.getAll('''
+      SELECT * FROM (
+        SELECT 'lomba' AS type, c.id AS id, c.id AS card_id, c.title AS title, COALESCE(c.organizer, '') AS detail, c.updated_at AS at
+        FROM cards c WHERE c.deleted_at IS NULL AND (c.title LIKE ?1 OR c.organizer LIKE ?1)
+        UNION ALL
+        SELECT 'tugas', t.id, t.card_id, t.title, c.title, t.updated_at
+        FROM tasks t JOIN cards c ON c.id = t.card_id
+        WHERE t.deleted_at IS NULL AND c.deleted_at IS NULL AND t.title LIKE ?1
+        UNION ALL
+        SELECT 'catatan', n.id, n.card_id, substr(n.body, 1, 160), c.title, n.created_at
+        FROM notes n JOIN cards c ON c.id = n.card_id
+        WHERE n.deleted_at IS NULL AND c.deleted_at IS NULL AND n.body LIKE ?1
+        UNION ALL
+        SELECT 'berkas', f.id, f.card_id, f.title, c.title, f.created_at
+        FROM files f JOIN cards c ON c.id = f.card_id
+        WHERE f.deleted_at IS NULL AND c.deleted_at IS NULL AND f.title LIKE ?1
+        UNION ALL
+        SELECT 'folder', d.id, d.card_id, d.name, c.title, d.updated_at
+        FROM file_folders d JOIN cards c ON c.id = d.card_id
+        WHERE c.deleted_at IS NULL AND d.name LIKE ?1
+      )
+      ORDER BY julianday(at) DESC
+      LIMIT 60
+    ''', [like]);
+    return rows.map((r) => Map<String, dynamic>.of(r)).toList();
+  }
+}
+
+// ---------------------------------------------------------------------------
+// Timeline (Gantt dan kalender)
+// ---------------------------------------------------------------------------
+
+class TimelineRepository {
+  /// Tahap dan tugas bertanggal. [cardId] null = semua lomba aktif
+  /// (tahapnya) ditambah tugasku.
+  Stream<Rows> watch({String? cardId}) => _watch('''
+    SELECT * FROM (
+      SELECT 'tahap' AS type, s.id, s.card_id, c.title AS card_title, s.title, NULL AS starts_at, s.due_at,
+             NULL AS done_at, s.outcome, NULL AS assignee_name, s.position AS position, s.created_at
+      FROM card_stages s JOIN cards c ON c.id = s.card_id
+      WHERE c.deleted_at IS NULL AND s.due_at IS NOT NULL
+        AND (?1 IS NOT NULL OR (c.archived_at IS NULL AND c.status != 'selesai'))
+        AND (?1 IS NULL OR s.card_id = ?1)
+      UNION ALL
+      SELECT 'tugas', t.id, t.card_id, c.title, t.title, t.starts_at, t.due_at, t.done_at, NULL, p.display_name, 0, t.created_at
+      FROM tasks t JOIN cards c ON c.id = t.card_id LEFT JOIN profiles p ON p.id = t.assignee_id
+      WHERE t.deleted_at IS NULL AND c.deleted_at IS NULL AND t.due_at IS NOT NULL
+        AND ((?1 IS NOT NULL AND t.card_id = ?1) OR (?1 IS NULL AND t.assignee_id = ?2 AND c.archived_at IS NULL))
+    )
+    ORDER BY julianday(due_at), type DESC
+  ''', [cardId, currentUserId]);
+}
+
+// ---------------------------------------------------------------------------
+// Recap
+// ---------------------------------------------------------------------------
+
+class RecapRepository {
+  Future<Map<String, dynamic>> lomba(String cardId) async {
+    final card = Map<String, dynamic>.of(await db.get('''
+      SELECT c.*, t.name AS team_name FROM cards c LEFT JOIN teams t ON t.id = c.team_id WHERE c.id = ?
+    ''', [cardId]));
+    final stages = await db.getAll(
+        'SELECT title, due_at, outcome FROM card_stages WHERE card_id = ? ORDER BY position, due_at', [cardId]);
+    final counts = await db.get('''
+      SELECT
+        (SELECT COUNT(*) FROM tasks WHERE card_id = ?1 AND deleted_at IS NULL) AS task_total,
+        (SELECT COUNT(*) FROM tasks WHERE card_id = ?1 AND deleted_at IS NULL AND done_at IS NOT NULL) AS task_done,
+        (SELECT COUNT(*) FROM notes WHERE card_id = ?1 AND deleted_at IS NULL AND kind = 'catatan') AS notes,
+        (SELECT COUNT(*) FROM notes WHERE card_id = ?1 AND deleted_at IS NULL AND kind = 'keputusan') AS decisions,
+        (SELECT COUNT(*) FROM notes WHERE card_id = ?1 AND deleted_at IS NULL AND kind IN ('masukan', 'komentar')) AS feedback,
+        (SELECT COUNT(*) FROM files WHERE card_id = ?1 AND deleted_at IS NULL) AS files,
+        (SELECT COUNT(*) FROM files WHERE card_id = ?1 AND deleted_at IS NULL AND mime_type LIKE 'image/%') AS photos,
+        (SELECT MAX(done_at) FROM tasks WHERE card_id = ?1 AND deleted_at IS NULL) AS last_done
+    ''', [cardId]);
+    final people = await db.getAll('''
+      SELECT t.done_by AS id, COALESCE(p.display_name, 'Anggota') AS name, COUNT(*) AS n
+      FROM tasks t LEFT JOIN profiles p ON p.id = t.done_by
+      WHERE t.card_id = ? AND t.deleted_at IS NULL AND t.done_at IS NOT NULL AND t.done_by IS NOT NULL
+      GROUP BY t.done_by ORDER BY n DESC LIMIT 5
+    ''', [cardId]);
+    final decision = await db.getOptional('''
+      SELECT body FROM notes WHERE card_id = ? AND kind = 'keputusan' AND deleted_at IS NULL
+      ORDER BY pinned_at IS NULL, created_at DESC LIMIT 1
+    ''', [cardId]);
+    return {
+      ...card,
+      ...Map<String, dynamic>.of(counts),
+      'stages': stages.map((r) => Map<String, dynamic>.of(r)).toList(),
+      'people': people.map((r) => Map<String, dynamic>.of(r)).toList(),
+      'decision': decision?['body'],
+    };
+  }
+
+  /// Tahun yang punya lomba (untuk pilihan recap tahunan).
+  Future<List<int>> years() async {
+    final rows = await db.getAll('''
+      SELECT DISTINCT CAST(strftime('%Y', c.created_at) AS INTEGER) AS y
+      FROM cards c JOIN team_members m ON m.team_id = c.team_id AND m.user_id = ? AND m.status = 'aktif'
+      WHERE c.deleted_at IS NULL ORDER BY y DESC
+    ''', [currentUserId]);
+    return rows.map((r) => (r['y'] as num? ?? 0).toInt()).where((y) => y > 2000).toList();
+  }
+
+  Future<Map<String, dynamic>> year(int year) async {
+    final me = currentUserId;
+    final start = DateTime.utc(year).toIso8601String();
+    final end = DateTime.utc(year + 1).toIso8601String();
+    final lomba = await db.getAll('''
+      SELECT c.id, c.title, c.kind, c.status, c.result, c.result_rank
+      FROM cards c JOIN team_members m ON m.team_id = c.team_id AND m.user_id = ?1 AND m.status = 'aktif'
+      WHERE c.deleted_at IS NULL AND julianday(c.created_at) >= julianday(?2) AND julianday(c.created_at) < julianday(?3)
+      ORDER BY c.created_at
+    ''', [me, start, end]);
+    final months = await db.getAll('''
+      SELECT CAST(strftime('%m', done_at) AS INTEGER) AS m, COUNT(*) AS n
+      FROM tasks WHERE done_by = ?1 AND deleted_at IS NULL AND done_at IS NOT NULL
+        AND julianday(done_at) >= julianday(?2) AND julianday(done_at) < julianday(?3)
+      GROUP BY m
+    ''', [me, start, end]);
+    final mates = await db.getAll('''
+      SELECT t.done_by AS id, COALESCE(p.display_name, 'Anggota') AS name, COUNT(*) AS n
+      FROM tasks t
+      JOIN cards c ON c.id = t.card_id
+      JOIN team_members m ON m.team_id = c.team_id AND m.user_id = ?1 AND m.status = 'aktif'
+      LEFT JOIN profiles p ON p.id = t.done_by
+      WHERE t.deleted_at IS NULL AND t.done_at IS NOT NULL AND t.done_by IS NOT NULL AND t.done_by != ?1
+        AND julianday(t.done_at) >= julianday(?2) AND julianday(t.done_at) < julianday(?3)
+      GROUP BY t.done_by ORDER BY n DESC LIMIT 3
+    ''', [me, start, end]);
+    final stats = await db.get('''
+      SELECT
+        (SELECT COUNT(*) FROM card_stages s JOIN cards c ON c.id = s.card_id
+          JOIN team_members m ON m.team_id = c.team_id AND m.user_id = ?1 AND m.status = 'aktif'
+          WHERE s.outcome = 'lolos' AND c.deleted_at IS NULL
+            AND julianday(s.updated_at) >= julianday(?2) AND julianday(s.updated_at) < julianday(?3)) AS stages_passed,
+        (SELECT COUNT(*) FROM notes n WHERE n.author_id = ?1 AND n.deleted_at IS NULL
+            AND julianday(n.created_at) >= julianday(?2) AND julianday(n.created_at) < julianday(?3)) AS my_notes,
+        (SELECT display_name FROM profiles WHERE id = ?1) AS my_name
+    ''', [me, start, end]);
+    final perMonth = List<int>.filled(12, 0);
+    for (final r in months) {
+      final m = (r['m'] as num? ?? 0).toInt();
+      if (m >= 1 && m <= 12) perMonth[m - 1] = (r['n'] as num? ?? 0).toInt();
+    }
+    return {
+      'year': year,
+      'lomba': lomba.map((r) => Map<String, dynamic>.of(r)).toList(),
+      'per_month': perMonth,
+      'mates': mates.map((r) => Map<String, dynamic>.of(r)).toList(),
+      ...Map<String, dynamic>.of(stats),
+    };
+  }
+}
+
+// ---------------------------------------------------------------------------
+// Profil anggota
+// ---------------------------------------------------------------------------
+
+class PeopleRepository {
+  Stream<Map<String, dynamic>?> watchMember(String userId, String? teamId) => _watch('''
+    SELECT p.id, p.display_name, p.avatar_url,
+           (SELECT role FROM team_members WHERE team_id = ?2 AND user_id = ?1 AND status = 'aktif') AS team_role,
+           (SELECT COUNT(*) FROM tasks t JOIN cards c ON c.id = t.card_id
+             WHERE t.assignee_id = ?1 AND t.done_at IS NULL AND t.deleted_at IS NULL
+               AND c.deleted_at IS NULL AND c.archived_at IS NULL AND (?2 IS NULL OR c.team_id = ?2)) AS open_tasks,
+           (SELECT COUNT(*) FROM tasks t JOIN cards c ON c.id = t.card_id
+             WHERE t.done_by = ?1 AND t.deleted_at IS NULL AND c.deleted_at IS NULL
+               AND (?2 IS NULL OR c.team_id = ?2)) AS done_tasks,
+           (SELECT COUNT(DISTINCT t.card_id) FROM tasks t JOIN cards c ON c.id = t.card_id
+             WHERE (t.assignee_id = ?1 OR t.done_by = ?1) AND t.deleted_at IS NULL AND c.deleted_at IS NULL
+               AND (?2 IS NULL OR c.team_id = ?2)) AS lomba_count
+    FROM profiles p WHERE p.id = ?1
+  ''', [userId, teamId]).map((r) => r.isEmpty ? null : r.first);
+
+  /// Lomba juara/finalis tempat orang ini pernah memegang tugas.
+  Stream<Rows> watchMemberWins(String userId, String? teamId) => _watch('''
+    SELECT DISTINCT c.id, c.title, c.result, c.result_rank
+    FROM cards c JOIN tasks t ON t.card_id = c.id
+    WHERE (t.assignee_id = ?1 OR t.done_by = ?1) AND c.deleted_at IS NULL
+      AND c.result IN ('juara', 'finalis') AND (?2 IS NULL OR c.team_id = ?2)
+    ORDER BY c.updated_at DESC
+  ''', [userId, teamId]);
+}
+
+/// Hapus akun: data tim tetap ada atas nama "Pengguna terhapus", akun login
+/// dihapus oleh Edge Function "hapus-akun" (wajib online).
+Future<void> deleteMyAccount() async {
+  await supabase.functions.invoke('hapus-akun', body: const {'konfirmasi': true});
+}
+
+final folderRepo = FolderRepository();
+final lombaExtras = LombaExtras();
+final activityRepo = ActivityRepository();
+final searchRepo = SearchRepository();
+final timelineRepo = TimelineRepository();
+final recapRepo = RecapRepository();
+final peopleRepo = PeopleRepository();
