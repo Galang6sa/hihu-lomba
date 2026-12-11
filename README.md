@@ -165,6 +165,8 @@ Jangan jalankan file di `supabase/tests/` pada project sungguhan; itu hanya untu
 
 1. Buat akun dan instance di powersync.com (paket gratis, tanpa kartu).
 2. Sambungkan ke database Supabase memakai role `powersync_role` dan password dari langkah 2.4.
+   Jika memakai tombol integrasi Supabase di dashboard PowerSync, PowerSync membuat role sendiri (`powersync_<id>`);
+   migration `20261212000005` memberi semua role berawalan `powersync` izin baca untuk tabel baru.
 3. Di **Client Auth**: centang **Use Supabase Auth**, isi **JWKS URI**
    `https://<project-ref>.supabase.co/auth/v1/.well-known/jwks.json`, dan tambahkan `authenticated` di **JWT Audience**,
    lalu **Save and Deploy**. Tanpa audience ini sinkron ditolak dengan `PSYNC_S2105 Unexpected "aud"` (deteksi otomatis
