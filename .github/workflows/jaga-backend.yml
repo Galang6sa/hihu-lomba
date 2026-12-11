@@ -1,0 +1,38 @@
+# Jaga backend: tiga hari sekali memanggil Edge Function "bersihkan-berkas".
+#   * menghapus berkas Storage milik berkas/lomba yang sudah dihapus
+#   * menyentuh database, sehingga project Supabase gratis tidak "tidur"
+#     setelah seminggu sepi (PowerSync tetap perlu dibuka dari app/dashboard)
+#
+# Butuh:
+#   Variable : SUPABASE_URL
+#   Secret   : CRON_SECRET (nilai acak; isi juga di Supabase > Edge Functions > Secrets)
+name: Jaga backend
+
+on:
+  schedule:
+    - cron: "23 2 */3 * *"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  ping:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    env:
+      SUPABASE_URL: ${{ vars.SUPABASE_URL }}
+      CRON_SECRET: ${{ secrets.CRON_SECRET }}
+    steps:
+      - name: Cek konfigurasi
+        run: |
+          for name in SUPABASE_URL CRON_SECRET; do
+            if [ -z "${!name}" ]; then echo "::error::$name belum diisi"; exit 1; fi
+          done
+      - name: Panggil bersihkan-berkas
+        run: |
+          status=$(curl -sS -o response.json -w '%{http_code}' -X POST \
+            -H "x-hihu-cron: $CRON_SECRET" -H "Content-Type: application/json" -d '{}' \
+            "$SUPABASE_URL/functions/v1/bersihkan-berkas")
+          cat response.json; echo
+          if [ "$status" -ge 300 ]; then echo "::error::bersihkan-berkas menjawab $status"; exit 1; fi

@@ -7,8 +7,9 @@
 #   Secrets  : SUPABASE_ACCESS_TOKEN  (supabase.com/dashboard/account/tokens)
 #              SUPABASE_DB_PASSWORD   (password database saat membuat project)
 #
-# Edge Function kirim-notifikasi ikut di-deploy. Push baru benar-benar terkirim
-# setelah secret FCM_SERVICE_ACCOUNT diisi di Supabase (lihat README).
+# Edge Function (kirim-notifikasi, hapus-akun, bersihkan-berkas) ikut di-deploy.
+# Push baru terkirim setelah secret FCM_SERVICE_ACCOUNT diisi di Supabase, dan
+# pembersih berkas jalan setelah CRON_SECRET diisi (lihat README).
 #
 # Catatan: role PowerSync (supabase/manual/powersync_role.sql) TIDAK ikut di sini.
 # Jalankan sekali secara manual di SQL Editor dengan password-mu sendiri.
@@ -58,5 +59,7 @@ jobs:
       - name: Daftar migration yang akan diterapkan
         run: supabase db push --remote --dry-run
       - run: supabase db push --remote --yes
-      - name: Deploy Edge Function kirim-notifikasi
-        run: supabase functions deploy kirim-notifikasi --project-ref "$SUPABASE_PROJECT_REF" --no-verify-jwt --use-api
+      - name: Deploy semua Edge Function
+        # kirim-notifikasi (push), hapus-akun, bersihkan-berkas. Login diperiksa
+        # di dalam tiap function, jadi pemeriksaan JWT gateway dimatikan.
+        run: supabase functions deploy --project-ref "$SUPABASE_PROJECT_REF" --no-verify-jwt --use-api

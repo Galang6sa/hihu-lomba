@@ -55,6 +55,19 @@ jobs:
           channel: stable
           cache: true
 
+      # Unduhan Gradle/Maven disimpan antar-build. Maven Central kadang menolak
+      # runner GitHub dengan "429 Too Many Requests"; dengan cache, unduhan hanya
+      # terjadi saat dependensi berubah.
+      - name: Cache Gradle
+        uses: actions/cache@v4
+        with:
+          path: |
+            ~/.gradle/caches
+            ~/.gradle/wrapper
+          key: gradle-${{ runner.os }}-${{ hashFiles('pubspec.yaml', 'tool/patch_android.py') }}
+          restore-keys: |
+            gradle-${{ runner.os }}-
+
       - name: Siapkan folder android/
         run: |
           if [ ! -d android ]; then
@@ -108,12 +121,21 @@ jobs:
 
       - name: Build APK
         run: |
-          flutter build apk --release \
-            --dart-define-from-file=config.json \
-            --dart-define=APP_BUILD=${{ github.run_number }} \
-            --dart-define=GITHUB_REPO=${{ env.RELEASE_REPO }} \
-            --build-name=${{ steps.version.outputs.name }} \
-            --build-number=${{ github.run_number }}
+          # Dicoba sampai 3 kali: gangguan unduhan (mis. 429 dari Maven Central)
+          # biasanya hilang setelah jeda. Error kode tetap gagal di percobaan terakhir.
+          for attempt in 1 2 3; do
+            if flutter build apk --release \
+              --dart-define-from-file=config.json \
+              --dart-define=APP_BUILD=${{ github.run_number }} \
+              --dart-define=GITHUB_REPO=${{ env.RELEASE_REPO }} \
+              --build-name=${{ steps.version.outputs.name }} \
+              --build-number=${{ github.run_number }}; then
+              break
+            fi
+            if [ "$attempt" = 3 ]; then exit 1; fi
+            echo "::warning::Build gagal (percobaan $attempt). Mencoba lagi dalam $((attempt * 60)) detik..."
+            sleep $((attempt * 60))
+          done
           mkdir -p dist
           cp build/app/outputs/flutter-apk/app-release.apk "dist/hihu-lomba-${{ steps.version.outputs.tag }}.apk"
 
