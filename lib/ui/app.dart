@@ -149,7 +149,7 @@ class _LoginScreenState extends State<LoginScreen> {
                       Appear(
                         index: 2,
                         child: Text(
-                          'Tujuan, tugas, timeline, dan keputusan tim ada di satu card lomba. '
+                          'Tujuan, tugas, timeline, dan keputusan tim ada di satu halaman lomba. '
                           'Tidak lagi tenggelam di grup chat.',
                           style: tt.bodyLarge?.copyWith(color: hc.ink2),
                         ),

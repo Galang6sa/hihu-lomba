@@ -7,6 +7,7 @@ import 'flows.dart';
 import 'kit.dart';
 import 'mascot.dart';
 import 'parts.dart';
+import 'sync_sheet.dart';
 import 'theme.dart';
 import 'visuals.dart';
 import 'widgets.dart';
@@ -180,6 +181,7 @@ class _TeamScreenState extends State<TeamScreen> {
             stream: () => teamRepo.watchTeam(widget.teamId),
             builder: (context, rows) {
               final team = rows.isEmpty ? null : rows.first;
+              if (team == null) return const _TeamWaiting();
               return Live<Rows>(
                 stream: () => cardRepo.watchTeamCards(widget.teamId),
                 builder: (context, cards) {
@@ -266,7 +268,7 @@ class _TeamScreenState extends State<TeamScreen> {
                           const EmptyState(
                             pose: Pose.mikir,
                             who: Cast.semi,
-                            title: 'Belum ada card lomba',
+                            title: 'Belum ada lomba',
                             message: 'Tambahkan lomba yang sedang diincar tim ini lewat tombol di bawah.',
                           )
                         else if (list.isEmpty)
@@ -275,7 +277,7 @@ class _TeamScreenState extends State<TeamScreen> {
                             pose: Pose.tidur,
                             who: Cast.semi,
                             title: 'Kosong',
-                            message: _filter == _TeamFilter.arsip ? 'Belum ada card yang diarsipkan.' : 'Belum ada card di sini.',
+                            message: _filter == _TeamFilter.arsip ? 'Belum ada lomba yang diarsipkan.' : 'Belum ada lomba di sini.',
                           )
                         else
                           for (var i = 0; i < list.length; i++)
@@ -303,7 +305,7 @@ class _TeamScreenState extends State<TeamScreen> {
                           border: Border.all(color: hc.paper, width: 4),
                         ),
                         child: PillButton(
-                          label: 'Card lomba baru',
+                          label: 'Lomba baru',
                           icon: Icons.add_rounded,
                           kind: PillKind.accent,
                           large: true,
@@ -319,6 +321,42 @@ class _TeamScreenState extends State<TeamScreen> {
           ),
         ),
       ),
+    );
+  }
+}
+
+/// Tim sudah dibuat di server, tapi datanya belum sampai di HP (sinkron
+/// belum berhasil). Lebih jujur daripada halaman tim kosong tanpa nama.
+class _TeamWaiting extends StatelessWidget {
+  const _TeamWaiting();
+
+  @override
+  Widget build(BuildContext context) {
+    return ListView(
+      padding: const EdgeInsets.fromLTRB(hPage, 4, hPage, 40),
+      children: [
+        Align(
+          alignment: Alignment.centerLeft,
+          child: CircleIconButton(
+            icon: Icons.arrow_back_rounded,
+            tooltip: 'Kembali',
+            onPressed: () => Navigator.maybePop(context),
+          ),
+        ),
+        const SizedBox(height: 24),
+        EmptyState(
+          pose: Pose.mikir,
+          who: Cast.semi,
+          title: 'Data tim belum sampai',
+          message: 'Timnya sudah tersimpan di server. Isinya muncul di sini setelah sinkron berhasil.',
+          action: PillButton(
+            label: 'Lihat status sinkron',
+            icon: Icons.sync_problem_rounded,
+            kind: PillKind.soft,
+            onPressed: () => showSyncSheet(context),
+          ),
+        ),
+      ],
     );
   }
 }
@@ -398,7 +436,7 @@ class MembersScreen extends StatelessWidget {
     final ok = await confirmDialog(
       context,
       title: 'Keluar dari tim?',
-      message: 'Kamu tidak bisa melihat card tim ini lagi sampai bergabung kembali.',
+      message: 'Kamu tidak bisa melihat lomba tim ini lagi sampai bergabung kembali.',
       confirm: 'Keluar dari tim',
       pose: Pose.panik,
       who: Cast.semi,

@@ -24,7 +24,7 @@ Future<void> showAddMenu(BuildContext context) async {
     context,
     title: 'Tambah',
     options: const [
-      SheetOption('card', 'Card lomba baru', Icons.emoji_events_rounded,
+      SheetOption('card', 'Lomba baru', Icons.emoji_events_rounded,
           subtitle: 'Tahap, tugas, dan persyaratan dibuat dari template', tone: Tone.lime),
       SheetOption('team', 'Buat tim', Icons.group_add_rounded, subtitle: 'Kamu jadi ketuanya', tone: Tone.blue),
       SheetOption('join', 'Gabung tim atau lomba', Icons.key_rounded,
@@ -89,7 +89,7 @@ Future<void> startNewCard(BuildContext context, {String? teamId}) async {
       final create = await confirmDialog(
         context,
         title: 'Buat tim dulu',
-        message: 'Card lomba selalu milik satu tim, supaya tugas dan catatannya bisa dibagi.',
+        message: 'Setiap lomba milik satu tim, supaya tugas dan catatannya bisa dibagi.',
         confirm: 'Buat tim',
         danger: false,
         pose: Pose.mikir,
@@ -164,7 +164,7 @@ class _NewCardSheetState extends State<NewCardSheet> {
     final template = templateFor(_kind);
     final requirements = template.tasks.where((t) => t.category == adminCategory).length;
     return SheetBody(
-      title: 'Card lomba baru',
+      title: 'Lomba baru',
       children: [
         TextField(
           controller: _title,
@@ -206,13 +206,13 @@ class _NewCardSheetState extends State<NewCardSheet> {
               for (final s in template.stages) Tag(s, tone: Tone.lime, strong: true),
             ]),
             const SizedBox(height: 8),
-            Text('Semuanya bisa diubah nanti.', style: context.tt.bodySmall),
+            Text('Tahap dan tugas bisa ditambah dan diatur nanti.', style: context.tt.bodySmall),
           ]),
         ),
       ],
       actions: [
         PillButton(
-          label: 'Buat card',
+          label: 'Buat lomba',
           icon: Icons.add_rounded,
           kind: PillKind.accent,
           large: true,

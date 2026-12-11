@@ -58,47 +58,55 @@ class _TodayScreenState extends State<TodayScreen> {
         child: Live<String?>(
           stream: todayRepo.watchMyName,
           builder: (context, name) => Live<Rows>(
+            stream: teamRepo.watchMyTeams,
+            builder: (context, teams) => Live<int>(
+              stream: todayRepo.watchActiveCount,
+              builder: (context, activeCount) => Live<Rows>(
             stream: todayRepo.watchMyOpenTasks,
             builder: (context, tasks) => Live<Rows>(
               stream: todayRepo.watchUpcomingStages,
               builder: (context, stages) {
                 final shown = _allTasks ? tasks : tasks.take(_taskLimit).toList();
+                final top = <Widget>[
+                  Appear(index: 0, child: _Header(name: name, onProfile: widget.onProfile)),
+                  if (update != null) ...[
+                    const SizedBox(height: 16),
+                    _UpdateCard(
+                      update: update,
+                      onUpdate: () => widget.onUpdate(update),
+                      onDismiss: widget.onDismissUpdate,
+                    ),
+                  ],
+                  const _RejectedCard(),
+                  const SizedBox(height: 16),
+                ];
+                // Belum punya tim: satu sambutan saja, tanpa bagian kosong.
+                if (teams.isEmpty) {
+                  return ListView(
+                    padding: const EdgeInsets.fromLTRB(hPage, 8, hPage, hNavClearance),
+                    children: [...top, const Appear(index: 1, child: _Welcome())],
+                  );
+                }
                 return ListView(
                   padding: const EdgeInsets.fromLTRB(hPage, 8, hPage, hNavClearance),
                   children: [
-                    Appear(index: 0, child: _Header(name: name, onProfile: widget.onProfile)),
-                    if (update != null) ...[
-                      const SizedBox(height: 16),
-                      _UpdateCard(
-                        update: update,
-                        onUpdate: () => widget.onUpdate(update),
-                        onDismiss: widget.onDismissUpdate,
-                      ),
+                    ...top,
+                    Appear(index: 1, child: _Hero(name: name, tasks: tasks, stages: stages, activeCount: activeCount)),
+                    // Belum ada lomba berjalan: satu ajakan, bukan tiga bagian kosong.
+                    if (activeCount == 0) ...[
+                      const SizedBox(height: 12),
+                      const Appear(index: 2, child: _StartLomba()),
                     ],
-                    const _RejectedCard(),
-                    const SizedBox(height: 16),
-                    Appear(index: 1, child: _Hero(name: name, tasks: tasks, stages: stages)),
-                    Appear(
-                      index: 2,
-                      child: SectionTitle(
-                        'Tugasku',
-                        count: tasks.isEmpty ? null : tasks.length,
-                        action: tasks.length > _taskLimit ? (_allTasks ? 'Ringkas' : 'Semua') : null,
-                        onAction: () => setState(() => _allTasks = !_allTasks),
-                      ),
-                    ),
-                    if (tasks.isEmpty)
-                      const Appear(
-                        index: 3,
-                        child: EmptyState(
-                          compact: true,
-                          pose: Pose.senang,
-                          who: Cast.heksa,
-                          title: 'Tidak ada tugas terbuka',
-                          message: 'Tugas yang ditugaskan ke kamu muncul di sini, dari semua tim.',
+                    if (tasks.isNotEmpty) ...[
+                      Appear(
+                        index: 2,
+                        child: SectionTitle(
+                          'Tugasku',
+                          count: tasks.length,
+                          action: tasks.length > _taskLimit ? (_allTasks ? 'Ringkas' : 'Semua') : null,
+                          onAction: () => setState(() => _allTasks = !_allTasks),
                         ),
-                      )
-                    else
+                      ),
                       Appear(
                         index: 3,
                         child: FlatCard(
@@ -111,22 +119,27 @@ class _TodayScreenState extends State<TodayScreen> {
                           ]),
                         ),
                       ),
-                    if (!_allTasks && tasks.length > _taskLimit)
-                      Padding(
-                        padding: const EdgeInsets.only(top: 8),
-                        child: Text(
-                          '+${tasks.length - _taskLimit} tugas lain',
-                          textAlign: TextAlign.center,
-                          style: context.tt.bodySmall?.copyWith(color: context.hc.ink3),
+                      if (!_allTasks && tasks.length > _taskLimit)
+                        Padding(
+                          padding: const EdgeInsets.only(top: 8),
+                          child: Text(
+                            '+${tasks.length - _taskLimit} tugas lain',
+                            textAlign: TextAlign.center,
+                            style: context.tt.bodySmall?.copyWith(color: context.hc.ink3),
+                          ),
                         ),
-                      ),
-                    Appear(index: 4, child: const SectionTitle('Deadline terdekat')),
-                    Appear(index: 5, child: _Deadlines(stages: stages)),
-                    Appear(index: 6, child: const SectionTitle('Di-pin')),
-                    const Appear(index: 7, child: _Pinned()),
+                    ],
+                    // Bagian tanpa isi disembunyikan.
+                    if (stages.isNotEmpty) ...[
+                      Appear(index: 4, child: const SectionTitle('Deadline terdekat')),
+                      Appear(index: 5, child: _Deadlines(stages: stages)),
+                    ],
+                    const Appear(index: 6, child: _Pinned()),
                   ],
                 );
               },
+            ),
+          ),
             ),
           ),
         ),
@@ -198,11 +211,14 @@ class _Header extends StatelessWidget {
 /// Kartu jangkar gelap: satu kalimat yang merangkum hari ini (Chunking +
 /// Selective Attention). Bagian penting ditulis terang, sisanya redup.
 class _Hero extends StatelessWidget {
-  const _Hero({required this.name, required this.tasks, required this.stages});
+  const _Hero({required this.name, required this.tasks, required this.stages, required this.activeCount});
 
   final String? name;
   final Rows tasks;
   final Rows stages;
+
+  /// Jumlah lomba yang masih berjalan.
+  final int activeCount;
 
   @override
   Widget build(BuildContext context) {
@@ -224,7 +240,15 @@ class _Hero extends StatelessWidget {
 
     final spans = <InlineSpan>[hi(first.isEmpty ? 'Hai! ' : 'Hai, $first! ')];
     if (open == 0 && next == null) {
-      spans.addAll([plain('Hari ini '), hi('tidak ada tugas', Brand.lime), plain(' untukmu. Cari lomba baru, atau istirahat dulu.')]);
+      if (activeCount == 0) {
+        spans.addAll([plain('Belum ada '), hi('lomba yang berjalan', Brand.lime), plain('. Tambahkan lomba yang sedang diincar tim.')]);
+      } else {
+        spans.addAll([
+          plain('Belum ada '),
+          hi('tugas untukmu', Brand.lime),
+          plain('. Bagi tugas di halaman lomba supaya muncul di sini.'),
+        ]);
+      }
     } else {
       if (open > 0) {
         spans.addAll([plain('Kamu punya '), hi('$open tugas', Brand.lime)]);
@@ -286,21 +310,7 @@ class _Deadlines extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final hc = context.hc;
-    if (stages.isEmpty) {
-      return FlatCard(
-        padding: const EdgeInsets.all(16),
-        child: Row(children: [
-          const IconTile(Icons.event_rounded, tone: Tone.blue, size: 40),
-          const SizedBox(width: 12),
-          Expanded(
-            child: Text(
-              'Belum ada tahap bertanggal. Atur tanggalnya di timeline card supaya hitung mundurnya muncul di sini.',
-              style: context.tt.bodyMedium?.copyWith(color: hc.ink2),
-            ),
-          ),
-        ]),
-      );
-    }
+    if (stages.isEmpty) return const SizedBox.shrink();
     final scale = (MediaQuery.textScalerOf(context).scale(16) / 16).clamp(1.0, 1.6).toDouble();
     final items = stages.take(8).toList();
     return SizedBox(
@@ -348,29 +358,85 @@ class _Pinned extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final hc = context.hc;
     return Live<Rows>(
       stream: todayRepo.watchPinnedCards,
       builder: (context, cards) {
-        if (cards.isEmpty) {
-          return FlatCard(
-            padding: const EdgeInsets.all(16),
-            child: Row(children: [
-              const IconTile(Icons.push_pin_rounded, tone: Tone.lavender, size: 40),
-              const SizedBox(width: 12),
-              Expanded(
-                child: Text(
-                  'Pin card yang sedang jalan (ikon pin di halaman card) supaya selalu ada di sini.',
-                  style: context.tt.bodyMedium?.copyWith(color: hc.ink2),
-                ),
-              ),
-            ]),
-          );
-        }
-        return TwoColumnGrid(children: [
-          for (final c in cards) _PinnedFolder(card: c),
+        // Kosong = tidak ditampilkan sama sekali; pin dikenalkan lewat ikonnya
+        // di halaman lomba.
+        if (cards.isEmpty) return const SizedBox.shrink();
+        return Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+          SectionTitle('Di-pin', count: cards.length),
+          TwoColumnGrid(children: [
+            for (final c in cards) _PinnedFolder(card: c),
+          ]),
         ]);
       },
+    );
+  }
+}
+
+/// Sambutan saat belum punya tim: satu ajakan dengan dua jalan.
+class _Welcome extends StatelessWidget {
+  const _Welcome();
+
+  @override
+  Widget build(BuildContext context) {
+    return FlatCard(
+      padding: const EdgeInsets.fromLTRB(20, 24, 20, 20),
+      child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+        const Center(
+          child: MascotGroup([(Cast.heksa, Pose.normal), (Cast.semi, Pose.halo), (Cast.koko, Pose.normal)], size: 130),
+        ),
+        const SizedBox(height: 16),
+        Text('Mulai dari tim', textAlign: TextAlign.center, style: context.tt.titleLarge),
+        const SizedBox(height: 6),
+        Text(
+          'Buat tim lalu bagikan kodenya, atau masukkan kode dari ketuamu. Lomba, tugas, dan deadline tim muncul di sini.',
+          textAlign: TextAlign.center,
+          style: context.tt.bodyLarge?.copyWith(color: context.hc.ink3),
+        ),
+        const SizedBox(height: 18),
+        PillButton(
+          label: 'Buat tim',
+          icon: Icons.group_add_rounded,
+          kind: PillKind.accent,
+          large: true,
+          expand: true,
+          onPressed: () => createTeamFlow(context),
+        ),
+        const SizedBox(height: 10),
+        PillButton(
+          label: 'Gabung dengan kode',
+          icon: Icons.key_rounded,
+          kind: PillKind.soft,
+          expand: true,
+          onPressed: () => joinFlow(context),
+        ),
+      ]),
+    );
+  }
+}
+
+/// Sudah punya tim tapi belum ada lomba berjalan: satu tombol.
+class _StartLomba extends StatelessWidget {
+  const _StartLomba();
+
+  @override
+  Widget build(BuildContext context) {
+    return FlatCard(
+      padding: const EdgeInsets.fromLTRB(16, 14, 14, 14),
+      child: Row(children: [
+        const IconTile(Icons.emoji_events_rounded, tone: Tone.lime, size: 40),
+        const SizedBox(width: 12),
+        Expanded(
+          child: Text(
+            'Tahap, tugas, dan persyaratannya dibuat otomatis dari jenis lomba.',
+            style: context.tt.bodyMedium?.copyWith(color: context.hc.ink2),
+          ),
+        ),
+        const SizedBox(width: 10),
+        PillButton(label: 'Tambah lomba', kind: PillKind.accent, onPressed: () => startNewCard(context)),
+      ]),
     );
   }
 }
@@ -495,7 +561,7 @@ class _RejectedCard extends StatelessWidget {
       context,
       builder: (sheetContext) => SheetBody(
         title: 'Perubahan yang ditolak',
-        message: 'Biasanya karena aksesmu berubah saat HP offline, atau card sudah diarsipkan orang lain.',
+        message: 'Biasanya karena aksesmu berubah saat HP offline, atau lombanya sudah diarsipkan orang lain.',
         children: [
           for (final r in rows)
             Padding(

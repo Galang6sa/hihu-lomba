@@ -92,6 +92,8 @@ commit folder `android/` sendiri, workflow tetap memakainya dan hanya menjalanka
 - Beranda "Hari ini": tugasku, deadline terdekat, card yang di-pin; bagian "Lomba dari tim lain" di tab Tim
 - Offline: semua di atas bisa dibaca dan ditulis tanpa sinyal (kecuali keanggotaan dan undangan); perubahan yang ditolak server dilaporkan ke pengguna
 - Banner versi baru dari GitHub Releases
+- Status sinkron di beranda: Tersinkron, Menyinkron, Offline, atau **Gagal sinkron**. Ketuk untuk melihat alasannya,
+  menyambung ulang, dan menyalin info diagnosa. Bagian layar yang gagal tampil menunjukkan pesan error yang bisa disalin
 
 Belum ada (urutan berikutnya sesuai dokumen keputusan): pengingat lokal deadline, link undangan yang langsung membuka app,
 push notification FCM, "Tambah ke kalender" dan "Pasang alarm", layar ajakan ketemu (tabelnya sudah ada),

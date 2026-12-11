@@ -47,6 +47,17 @@ Future<void> initBackend() async {
   );
 }
 
+/// Memutus lalu menyambung ulang sinkron (tombol "Sambung ulang" di lembar status).
+Future<void> reconnectSync() async {
+  await db.disconnect();
+  if (supabase.auth.currentSession != null) {
+    await db.connect(connector: SupabaseConnector());
+  }
+}
+
+/// Error tampilan terakhir (layar yang gagal digambar), untuk info diagnosa.
+String? lastUiError;
+
 /// Jumlah perubahan lokal yang belum terkirim ke server.
 Future<int> pendingUploadCount() async => (await db.getUploadQueueStats()).count;
 

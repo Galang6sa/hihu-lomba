@@ -121,7 +121,7 @@ class _CardsScreenState extends State<CardsScreen> {
                           title: 'Belum ada lomba',
                           message: 'Tambahkan lomba yang sedang diincar. Tahap, tugas, dan persyaratannya dibuat otomatis.',
                           action: PillButton(
-                            label: 'Card lomba baru',
+                            label: 'Lomba baru',
                             icon: Icons.add_rounded,
                             kind: PillKind.accent,
                             onPressed: () => startNewCard(context),

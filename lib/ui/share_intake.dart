@@ -116,7 +116,7 @@ class _ShareToCardScreenState extends State<ShareToCardScreen> {
       messenger
         ..hideCurrentSnackBar()
         ..showSnackBar(SnackBar(
-          content: Text('Tersimpan di ${_cardTitle ?? 'card'}'),
+          content: Text('Tersimpan di ${_cardTitle ?? 'lomba'}'),
           action: SnackBarAction(
             label: 'Buka',
             onPressed: () => navigator.push(MaterialPageRoute<void>(builder: (_) => CardScreen(cardId: cardId))),
@@ -189,8 +189,8 @@ class _ShareToCardScreenState extends State<ShareToCardScreen> {
                         compact: true,
                         pose: Pose.mikir,
                         who: Cast.heksa,
-                        title: 'Belum ada card aktif',
-                        message: 'Buat card lomba dulu dari tombol + di beranda.',
+                        title: 'Belum ada lomba aktif',
+                        message: 'Tambah lomba dulu dari tombol + di beranda.',
                       );
                     }
                     return Column(children: [

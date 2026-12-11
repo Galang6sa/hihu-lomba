@@ -210,7 +210,7 @@ class CardRepository {
   /// Status "selesai" wajib disertai hasil (aturan yang sama ada di server).
   Future<void> setStatus(String cardId, String status, {String? result, int? rank}) async {
     if (status == 'selesai' && result == null) {
-      throw ArgumentError('Card selesai wajib punya hasil');
+      throw ArgumentError('Lomba yang selesai wajib punya hasil');
     }
     await updateFields(cardId, {
       'status': status,
@@ -486,6 +486,11 @@ class TodayRepository {
       [currentUserId]);
 
   /// Nama tampilan pengguna yang sedang login (untuk sapaan).
+  /// Jumlah lomba yang masih berjalan (belum selesai, tidak diarsipkan).
+  Stream<int> watchActiveCount() => _watch(
+        "SELECT COUNT(*) AS n FROM cards WHERE deleted_at IS NULL AND archived_at IS NULL AND status != 'selesai'",
+      ).map((rows) => rows.isEmpty ? 0 : (rows.first['n'] as num? ?? 0).toInt());
+
   Stream<String?> watchMyName() => _watch('SELECT display_name FROM profiles WHERE id = ?', [currentUserId])
       .map((rows) => rows.isEmpty ? null : rows.first['display_name'] as String?);
 }

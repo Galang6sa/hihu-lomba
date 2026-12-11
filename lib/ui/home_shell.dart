@@ -9,6 +9,7 @@ import 'flows.dart';
 import 'kit.dart';
 import 'mascot.dart';
 import 'share_intake.dart';
+import 'sync_sheet.dart';
 import 'teams_screen.dart';
 import 'theme.dart';
 import 'today_screen.dart';
@@ -210,6 +211,7 @@ Future<void> showProfileSheet(BuildContext context) async {
         children: [
           FlatCard(
             padding: const EdgeInsets.all(14),
+            onTap: () => Navigator.pop(sheetContext, 'sync'),
             child: Row(children: [
               IconTile(
                 pending > 0 ? Icons.sync_rounded : Icons.cloud_done_rounded,
@@ -225,6 +227,7 @@ Future<void> showProfileSheet(BuildContext context) async {
                   style: context.tt.bodyMedium,
                 ),
               ),
+              Icon(Icons.chevron_right_rounded, color: context.hc.ink3),
             ]),
           ),
         ],
@@ -241,6 +244,10 @@ Future<void> showProfileSheet(BuildContext context) async {
       ),
     ),
   );
+  if (action == 'sync' && context.mounted) {
+    await showSyncSheet(context);
+    return;
+  }
   if (action != 'logout' || !context.mounted) return;
   final ok = await confirmDialog(
     context,

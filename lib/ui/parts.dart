@@ -5,6 +5,7 @@ import '../data/backend.dart';
 import '../domain/labels.dart';
 import '../domain/templates.dart';
 import 'kit.dart';
+import 'sync_sheet.dart';
 import 'theme.dart';
 import 'visuals.dart';
 
@@ -16,8 +17,9 @@ int asInt(Object? v) => v is int ? v : (v is num ? v.toInt() : 0);
 // Status sinkron
 // ---------------------------------------------------------------------------
 
-/// Pil kecil: tersinkron / menyinkron / offline. Data selalu tersimpan di HP dulu,
-/// jadi pengguna tidak pernah menunggu server (Doherty Threshold).
+/// Pil kecil status sinkron. Data selalu tersimpan di HP dulu, jadi pengguna
+/// tidak pernah menunggu server (Doherty Threshold). "Gagal sinkron" dibedakan
+/// dari "Offline"; ketuk untuk alasan dan detailnya.
 class SyncChip extends StatelessWidget {
   const SyncChip({super.key});
 
@@ -28,34 +30,33 @@ class SyncChip extends StatelessWidget {
       stream: db.statusStream,
       initialData: db.currentStatus,
       builder: (context, snapshot) {
-        final status = snapshot.data;
-        final Color dot;
-        final String label;
-        final String tip;
-        if (status == null || !status.connected) {
-          dot = hc.ink3;
-          label = 'Offline';
-          tip = 'Offline: perubahan disimpan di HP dan dikirim otomatis saat online.';
-        } else if (status.uploading || status.downloading) {
-          dot = Brand.blue;
-          label = 'Menyinkron';
-          tip = 'Sedang bertukar data dengan tim.';
-        } else {
-          dot = hc.dark ? Brand.lime : const Color(0xFF7DB500);
-          label = 'Tersinkron';
-          tip = 'Semua perubahan sudah sampai ke tim.';
-        }
+        final state = syncStateOf(snapshot.data);
+        final dot = switch (state) {
+          SyncState.tersinkron => hc.dark ? Brand.lime : const Color(0xFF7DB500),
+          SyncState.menyinkron || SyncState.menyambung => Brand.blue,
+          SyncState.offline => hc.ink3,
+          SyncState.gagal => hc.tone(Tone.coral).strong,
+        };
+        final label = syncLabel(state);
         return Pressable(
-          onTap: () => showMessage(context, tip),
-          semanticLabel: tip,
+          onTap: () => showSyncSheet(context),
+          semanticLabel: 'Status sinkron: $label. Ketuk untuk detail.',
           child: Container(
             constraints: const BoxConstraints(minHeight: 32),
             padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
-            decoration: BoxDecoration(color: hc.card, borderRadius: BorderRadius.circular(99)),
+            decoration: BoxDecoration(
+              color: state == SyncState.gagal ? hc.tone(Tone.coral).soft : hc.card,
+              borderRadius: BorderRadius.circular(99),
+            ),
             child: Row(mainAxisSize: MainAxisSize.min, children: [
               Dot(dot),
               const SizedBox(width: 6),
-              Text(label, style: context.tt.labelMedium?.copyWith(color: hc.ink2)),
+              Text(
+                label,
+                style: context.tt.labelMedium?.copyWith(
+                  color: state == SyncState.gagal ? hc.tone(Tone.coral).ink : hc.ink2,
+                ),
+              ),
             ]),
           ),
         );

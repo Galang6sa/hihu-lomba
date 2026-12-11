@@ -12,6 +12,7 @@ import 'flows.dart';
 import 'kit.dart';
 import 'mascot.dart';
 import 'parts.dart';
+import 'sync_sheet.dart';
 import 'theme.dart';
 import 'visuals.dart';
 import 'widgets.dart';
@@ -52,8 +53,8 @@ class CardScreen extends StatelessWidget {
                     child: EmptyState(
                       pose: Pose.mikir,
                       who: Cast.koko,
-                      title: 'Card belum ada di HP ini',
-                      message: 'Tunggu sinkron sebentar, atau card sudah dihapus.',
+                      title: 'Lomba ini belum ada di HP',
+                      message: 'Tunggu sinkron sebentar, atau lombanya sudah dihapus.',
                     ),
                   ),
                 ),
@@ -64,7 +65,18 @@ class CardScreen extends StatelessWidget {
         final teamId = card['team_id'] as String;
         return Live<String?>(
           stream: () => cardRepo.watchMyRole(cardId, teamId),
-          builder: (context, role) => _CardView(card: card, role: role),
+          builder: (context, role) {
+            // Data tim belum sampai di HP (sinkron belum berhasil). Lomba yang
+            // dibuat sendiri tetap bisa diisi; server memeriksa izinnya saat
+            // perubahan dikirim.
+            final waitingSync = role == null && card['team_name'] == null;
+            final mine = card['created_by'] == currentUserId;
+            return _CardView(
+              card: card,
+              role: role ?? (waitingSync && mine ? 'anggota' : null),
+              waitingSync: waitingSync,
+            );
+          },
         );
       },
     );
@@ -72,9 +84,12 @@ class CardScreen extends StatelessWidget {
 }
 
 class _CardView extends StatelessWidget {
-  const _CardView({required this.card, required this.role});
+  const _CardView({required this.card, required this.role, this.waitingSync = false});
 
   final Map<String, dynamic> card;
+
+  /// Data tim lomba ini belum tersinkron ke HP.
+  final bool waitingSync;
 
   /// 'anggota', 'tamu', 'pembimbing', atau null (akses sudah dicabut).
   final String? role;
@@ -89,7 +104,7 @@ class _CardView extends StatelessWidget {
     final guidebook = card['guidebook_url'] as String?;
     final choice = await showOptionsSheet<String>(
       context,
-      title: card['title'] as String? ?? 'Card',
+      title: card['title'] as String? ?? 'Lomba',
       options: [
         if (guidebook != null && guidebook.isNotEmpty)
           const SheetOption('guidebook', 'Buka guidebook', Icons.open_in_new_rounded, tone: Tone.blue),
@@ -102,7 +117,7 @@ class _CardView extends StatelessWidget {
         if (_isMember || role == 'tamu')
           SheetOption(
             'archive',
-            _archived ? 'Pulihkan dari arsip' : 'Arsipkan card',
+            _archived ? 'Pulihkan dari arsip' : 'Arsipkan lomba',
             _archived ? Icons.unarchive_rounded : Icons.inventory_2_rounded,
             subtitle: _archived ? null : 'Jadi baca-saja, bisa dipulihkan kapan saja',
           ),
@@ -120,7 +135,7 @@ class _CardView extends StatelessWidget {
         await runAction(
           context,
           () => cardRepo.setArchived(_cardId, !_archived),
-          success: _archived ? 'Card dipulihkan' : 'Card diarsipkan',
+          success: _archived ? 'Lomba dipulihkan' : 'Lomba diarsipkan',
         );
     }
   }
@@ -172,14 +187,15 @@ class _CardView extends StatelessWidget {
               Tag(cardStatusLabels[status] ?? '', tone: statusVisual(status).tone, icon: statusVisual(status).icon),
               if (card['team_name'] != null) Tag(card['team_name'] as String, icon: Icons.groups_rounded),
             ]),
-            if (_archived || role == 'pembimbing' || role == null || role == 'tamu')
+            if (_archived || role == 'pembimbing' || role == null || role == 'tamu' || waitingSync)
               Padding(
                 padding: const EdgeInsets.fromLTRB(hPage, 12, hPage, 0),
                 child: _RoleNote(
                   archived: _archived,
                   role: role,
+                  waitingSync: waitingSync,
                   onRestore: _archived && (_isMember || role == 'tamu')
-                      ? () => runAction(context, () => cardRepo.setArchived(_cardId, false), success: 'Card dipulihkan')
+                      ? () => runAction(context, () => cardRepo.setArchived(_cardId, false), success: 'Lomba dipulihkan')
                       : null,
                 ),
               ),
@@ -235,26 +251,36 @@ class _CardView extends StatelessWidget {
 }
 
 class _RoleNote extends StatelessWidget {
-  const _RoleNote({required this.archived, required this.role, this.onRestore});
+  const _RoleNote({required this.archived, required this.role, this.waitingSync = false, this.onRestore});
 
   final bool archived;
   final String? role;
+  final bool waitingSync;
   final VoidCallback? onRestore;
 
   @override
   Widget build(BuildContext context) {
     final (IconData icon, Tone tone, String text) = archived
-        ? (Icons.inventory_2_rounded, Tone.neutral, 'Card ini diarsipkan dan hanya bisa dibaca.')
-        : role == 'pembimbing'
-            ? (Icons.school_rounded, Tone.lavender, 'Kamu pembimbing lomba ini: bisa membaca dan memberi masukan di Catatan.')
-            : role == 'tamu'
-                ? (Icons.person_add_alt_1_rounded, Tone.lavender, 'Kamu tamu di lomba ini: bisa mengisi card ini saja.')
-                : (Icons.lock_clock_rounded, Tone.coral, 'Aksesmu ke card ini sudah tidak aktif.');
+        ? (Icons.inventory_2_rounded, Tone.neutral, 'Lomba ini diarsipkan dan hanya bisa dibaca.')
+        : waitingSync
+            ? (
+                Icons.sync_problem_rounded,
+                Tone.blue,
+                role == null
+                    ? 'Data tim lomba ini belum sampai di HP. Tunggu sinkron berhasil.'
+                    : 'Data tim belum sampai di HP. Isian lomba ini tersimpan di HP dan terkirim setelah sinkron berhasil.',
+              )
+            : role == 'pembimbing'
+                ? (Icons.school_rounded, Tone.lavender, 'Kamu pembimbing lomba ini: bisa membaca dan memberi masukan di Catatan.')
+                : role == 'tamu'
+                    ? (Icons.person_add_alt_1_rounded, Tone.lavender, 'Kamu tamu di lomba ini: bisa mengisi lomba ini saja.')
+                    : (Icons.lock_clock_rounded, Tone.coral, 'Aksesmu ke lomba ini sudah tidak aktif.');
     final t = context.hc.tone(tone);
     return FlatCard(
       color: t.soft,
       radius: 20,
       padding: const EdgeInsets.fromLTRB(12, 10, 12, 10),
+      onTap: waitingSync ? () => showSyncSheet(context) : null,
       child: Row(children: [
         Icon(icon, size: 20, color: t.ink),
         const SizedBox(width: 10),
@@ -413,7 +439,7 @@ class _SummaryTab extends StatelessWidget {
       case 'tidak_lolos':
         showMessage(context, 'Tercatat. Tulis pelajarannya di Catatan supaya lomba berikutnya lebih kuat.');
       default:
-        showMessage(context, 'Card ditandai selesai.');
+        showMessage(context, 'Lomba ditandai selesai.');
     }
   }
 
@@ -833,7 +859,7 @@ class _StageRow extends StatelessWidget {
         }
       case 'gugur':
         await runAction(context, () => taskRepo.setStageOutcome(id, 'gugur'),
-            success: 'Tercatat. Jangan lupa tandai hasil akhir card ini.');
+            success: 'Tercatat. Jangan lupa tandai hasil akhir lomba ini.');
       case 'reset':
         await runAction(context, () => taskRepo.setStageOutcome(id, null));
     }
@@ -960,7 +986,7 @@ class _PeopleSection extends StatelessWidget {
                             final ok = await confirmDialog(
                               context,
                               title: 'Cabut akses ${p['display_name'] ?? ''}?',
-                              message: 'Dia tidak bisa membuka card ini lagi. Tugas tamu yang belum selesai menjadi belum ditugaskan.',
+                              message: 'Dia tidak bisa membuka lomba ini lagi. Tugas tamu yang belum selesai menjadi belum ditugaskan.',
                               confirm: 'Cabut akses',
                             );
                             if (ok && context.mounted) {
@@ -1031,7 +1057,7 @@ class _TasksTabState extends State<_TasksTab> {
     if (!ok || !mounted || !done) return;
     if (openInCard == 1) {
       await showCelebration(context,
-          title: 'Semua tugas beres!', message: 'Card ini tidak punya tugas terbuka lagi.', who: Cast.koko);
+          title: 'Semua tugas beres!', message: 'Lomba ini tidak punya tugas terbuka lagi.', who: Cast.koko);
     } else {
       showMessage(context, 'Tugas selesai', actionLabel: 'Batal', onAction: () => taskRepo.setDone(id, false));
     }
