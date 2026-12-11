@@ -1,0 +1,31 @@
+# Menjalankan semua migration + tes izin (RLS) + pengecekan "aturan sinkron == RLS"
+# di Postgres sementara. Tidak menyentuh database Supabase sungguhan.
+name: Tes database
+
+on:
+  push:
+    paths:
+      - "supabase/**"
+      - "powersync/**"
+      - ".github/workflows/database.yml"
+  pull_request:
+    paths:
+      - "supabase/**"
+      - "powersync/**"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v6
+      - uses: actions/setup-python@v6
+        with:
+          python-version: "3.12"
+      - run: pip install pyyaml
+      - name: Tes migration, RLS, dan aturan sinkron
+        run: bash supabase/tests/run_local.sh

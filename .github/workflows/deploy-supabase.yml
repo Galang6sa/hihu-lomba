@@ -1,0 +1,57 @@
+# Menerapkan migration ke project Supabase sungguhan.
+# Sengaja HANYA manual (tab Actions > Deploy Supabase > Run workflow), karena
+# mengubah database yang dipakai tim. Tes dijalankan dulu; kalau gagal, deploy batal.
+#
+# Butuh:
+#   Variable : SUPABASE_PROJECT_REF   (Supabase > Project Settings > General > Project ID)
+#   Secrets  : SUPABASE_ACCESS_TOKEN  (supabase.com/dashboard/account/tokens)
+#              SUPABASE_DB_PASSWORD   (password database saat membuat project)
+#
+# Catatan: role PowerSync (supabase/manual/powersync_role.sql) TIDAK ikut di sini.
+# Jalankan sekali secara manual di SQL Editor dengan password-mu sendiri.
+name: Deploy Supabase
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: deploy-supabase
+  cancel-in-progress: false
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v6
+      - uses: actions/setup-python@v6
+        with:
+          python-version: "3.12"
+      - run: pip install pyyaml
+      - run: bash supabase/tests/run_local.sh
+
+  deploy:
+    needs: test
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    env:
+      SUPABASE_ACCESS_TOKEN: ${{ secrets.SUPABASE_ACCESS_TOKEN }}
+      SUPABASE_DB_PASSWORD: ${{ secrets.SUPABASE_DB_PASSWORD }}
+      SUPABASE_PROJECT_REF: ${{ vars.SUPABASE_PROJECT_REF }}
+    steps:
+      - uses: actions/checkout@v6
+      - uses: supabase/setup-cli@v1
+        with:
+          version: latest
+      - name: Cek konfigurasi
+        run: |
+          for name in SUPABASE_ACCESS_TOKEN SUPABASE_DB_PASSWORD SUPABASE_PROJECT_REF; do
+            if [ -z "${!name}" ]; then echo "::error::$name belum diisi"; exit 1; fi
+          done
+      - run: supabase link --project-ref "$SUPABASE_PROJECT_REF"
+      - name: Daftar migration yang akan diterapkan
+        run: supabase db push --dry-run
+      - run: supabase db push
