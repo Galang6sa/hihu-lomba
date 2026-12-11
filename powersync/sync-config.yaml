@@ -1,0 +1,75 @@
+# Aturan sinkron PowerSync (Sync Streams, edition 3).
+# Tempel isi file ini di dashboard PowerSync (bagian Sync Streams / sync config).
+#
+# PENTING: aturan ini harus sejalan dengan RLS di supabase/migrations.
+# Keduanya memakai sumber izin yang sama:
+#   - team_members (status 'aktif')  -> semua data tim
+#   - card_access (pembimbing/tamu)  -> data satu card saja + daftar anggota tim
+# Saat seseorang keluar tim atau aksesnya dicabut, barisnya berubah/hilang,
+# sehingga data itu otomatis terhapus dari HP-nya pada sinkron berikutnya.
+#
+# Setiap perubahan di sini: jalankan bash supabase/tests/run_local.sh
+# (membandingkan aturan ini dengan RLS untuk semua jenis pengguna), lalu
+# validasi di dashboard PowerSync sebelum deploy.
+
+config:
+  edition: 3
+
+with:
+  my_teams: SELECT team_id FROM team_members WHERE user_id = auth.user_id() AND status = 'aktif'
+  my_card_access: SELECT card_id FROM card_access WHERE user_id = auth.user_id()
+  my_card_access_teams: SELECT team_id FROM card_access WHERE user_id = auth.user_id()
+
+streams:
+  # Data pribadi: profil sendiri, card yang di-pin, dan keanggotaan sendiri
+  # (termasuk yang sudah "keluar", supaya app tahu statusnya).
+  milik_saya:
+    auto_subscribe: true
+    queries:
+      - SELECT * FROM profiles WHERE id = auth.user_id()
+      - SELECT * FROM card_pins WHERE user_id = auth.user_id()
+      - SELECT * FROM team_members WHERE user_id = auth.user_id()
+
+  # Semua data tim tempat pengguna menjadi anggota aktif.
+  data_tim:
+    auto_subscribe: true
+    queries:
+      - SELECT * FROM teams WHERE id IN my_teams
+      - SELECT * FROM team_members WHERE team_id IN my_teams
+      - SELECT * FROM invites WHERE team_id IN my_teams
+      - SELECT * FROM cards WHERE team_id IN my_teams
+      - SELECT * FROM card_participants WHERE team_id IN my_teams
+      - SELECT * FROM card_access WHERE team_id IN my_teams
+      - SELECT * FROM card_stages WHERE team_id IN my_teams
+      - SELECT * FROM task_categories WHERE team_id IN my_teams
+      - SELECT * FROM tasks WHERE team_id IN my_teams
+      - SELECT * FROM notes WHERE team_id IN my_teams
+      - SELECT * FROM files WHERE team_id IN my_teams
+      - SELECT * FROM meeting_polls WHERE team_id IN my_teams
+      - SELECT * FROM meeting_poll_options WHERE team_id IN my_teams
+      - SELECT * FROM meeting_poll_votes WHERE team_id IN my_teams
+
+  # Nama dan foto rekan setim (termasuk mantan anggota) serta pembimbing/tamu tim.
+  profil_rekan:
+    auto_subscribe: true
+    queries:
+      - SELECT profiles.* FROM profiles INNER JOIN team_members ON team_members.user_id = profiles.id WHERE team_members.team_id IN my_teams
+      - SELECT profiles.* FROM profiles INNER JOIN card_access ON card_access.user_id = profiles.id WHERE card_access.team_id IN my_teams
+
+  # Pembimbing dan tamu: hanya card yang diberikan, plus nama tim dan daftar
+  # anggotanya (untuk nama dan penugasan). Tanpa undangan dan ajakan ketemu tim.
+  card_khusus:
+    auto_subscribe: true
+    queries:
+      - SELECT * FROM teams WHERE id IN my_card_access_teams
+      - SELECT * FROM team_members WHERE team_id IN my_card_access_teams
+      - SELECT * FROM cards WHERE id IN my_card_access
+      - SELECT * FROM card_participants WHERE card_id IN my_card_access
+      - SELECT * FROM card_access WHERE card_id IN my_card_access
+      - SELECT * FROM card_stages WHERE card_id IN my_card_access
+      - SELECT * FROM task_categories WHERE card_id IN my_card_access
+      - SELECT * FROM tasks WHERE card_id IN my_card_access
+      - SELECT * FROM notes WHERE card_id IN my_card_access
+      - SELECT * FROM files WHERE card_id IN my_card_access
+      - SELECT profiles.* FROM profiles INNER JOIN team_members ON team_members.user_id = profiles.id WHERE team_members.team_id IN my_card_access_teams
+      - SELECT profiles.* FROM profiles INNER JOIN card_access ON card_access.user_id = profiles.id WHERE card_access.card_id IN my_card_access

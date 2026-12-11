@@ -1,0 +1,31 @@
+name: hihu_lomba
+description: Aplikasi manajemen tim lomba (Android dulu, web menyusul).
+publish_to: 'none'
+version: 0.1.0+1
+
+environment:
+  sdk: '>=3.5.0 <4.0.0'
+
+dependencies:
+  flutter:
+    sdk: flutter
+  # Database lokal + sinkron offline dengan Supabase.
+  powersync: ^2.6.4
+  # Login, RPC, dan unggah file. Versi 3 sudah rilis dengan perubahan besar;
+  # proyek ini sengaja tetap di 2.x sampai migrasinya diputuskan.
+  supabase_flutter: ^2.17.1
+  google_sign_in: ^7.2.0
+  path_provider: ^2.1.5
+  path: ^1.9.0
+  # Menerima teks yang dibagikan dari WhatsApp (dan app lain) menjadi catatan.
+  receive_sharing_intent: ^1.9.0
+  # Membuka link unduhan versi baru dari GitHub Releases.
+  url_launcher: ^6.3.2
+
+dev_dependencies:
+  flutter_test:
+    sdk: flutter
+  flutter_lints: ^5.0.0
+
+flutter:
+  uses-material-design: true

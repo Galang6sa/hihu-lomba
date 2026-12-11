@@ -1,0 +1,3 @@
+# Konfigurasi minimal untuk Supabase CLI (dipakai workflow Deploy Supabase).
+# Pengaturan project sungguhan (Auth Google, Storage, dll.) diatur di dashboard.
+project_id = "hihu-lomba"

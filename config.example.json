@@ -1,0 +1,6 @@
+{
+  "SUPABASE_URL": "https://xxxxxxxxxxxx.supabase.co",
+  "SUPABASE_KEY": "sb_publishable_xxxxxxxxxxxxxxxx",
+  "POWERSYNC_URL": "https://xxxxxxxxxxxx.powersync.journeyapps.com",
+  "GOOGLE_WEB_CLIENT_ID": "xxxxxxxxxxxx-xxxxxxxx.apps.googleusercontent.com"
+}
