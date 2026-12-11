@@ -1,6 +1,6 @@
-# Desain baru, alur update.md, dan opsi maskot
+# Desain baru, alur update.md, dan trio maskot
 
-Dibuat dari commit 0995be8 sampai 1205dda. Upload file ini ke akar repo; workflow
+Dibuat dari commit 0995be8 sampai df6de76. Upload file ini ke akar repo; workflow
 "Terapkan update.md" menerapkannya, menggambar ulang maskot, lalu menjalankan build.
 
 ### `.gitignore`
@@ -82,11 +82,14 @@ Catatan:
 - `update.md` juga bisa berisi file biner (base64) dan file yang dihapus. Formatnya dijelaskan di `tool/apply_update.py`.
 - Membuat `update.md` sendiri dari commit tertentu: `python3 tool/make_update.py <commit-dasar>`.
 
-## Ganti maskot
+## Trio maskot dan ikon app
 
-Ada empat opsi maskot (lihat `docs/gambar/opsi-maskot.png`): `hihu` (burung hantu), `lumi` (bohlam), `noto` (kertas catatan),
-dan `roki` (roket). Ubah satu baris di `tool/mascot.py`, misalnya `MASKOT_AKTIF = "lumi"`, lalu commit.
-Workflow **Terapkan update.md** menggambar ulang maskot di app, ikon app, dan pratinjaunya, lalu menjalankan build.
+App memakai tiga maskot: Semi (semanggi biru, tab Tim), Heksa (segi enam lime, tab Hari ini dan catatan), dan Koko
+(kartu coral, tab Lomba dan isi card). Mereka kumpul di layar masuk dan saat card juara atau finalis.
+Pembagiannya ada di [docs/desain.md](docs/desain.md).
+
+Ikon app bisa diganti di `tool/mascot.py`: `IKON_APP = "semi"`, `"heksa"`, `"koko"`, atau `"trio"`, lalu commit.
+Workflow **Terapkan update.md** menggambar ulang ikon dan pratinjaunya, lalu menjalankan build.
 
 ## Isi repo
 
@@ -95,7 +98,7 @@ Workflow **Terapkan update.md** menggambar ulang maskot di app, ikon app, dan pr
 | `.github/workflows/` | `android.yml` (build + rilis APK), `update.yml` (terapkan update.md), `database.yml` (tes DB), `deploy-supabase.yml` (deploy manual) |
 | `tool/patch_android.py` | Menyesuaikan `android/` hasil `flutter create` (izin internet, terima share dari WA, nama app, minSdk) |
 | `tool/buat_keystore.sh` | Membuat keystore rilis sekali saja + menampilkan SHA-1 untuk Google Sign-In |
-| `tool/mascot.py` | Sumber maskot (4 opsi) dan ikon app: menulis `lib/ui/mascot_data.dart`, `assets/launcher/`, dan `docs/gambar/` |
+| `tool/mascot.py` | Sumber trio maskot dan ikon app: menulis `lib/ui/mascot_data.dart`, `assets/launcher/`, dan `docs/gambar/` |
 | `tool/apply_update.py`, `tool/make_update.py` | Menerapkan dan membuat `update.md` |
 | `assets/` | Font Plus Jakarta Sans (OFL) dan ikon launcher Android |
 | `docs/desain.md` | Warna, huruf, maskot, dan penerapan 30 Laws of UX |
@@ -114,7 +117,7 @@ commit folder `android/` sendiri, workflow tetap memakainya dan hanya menjalanka
 
 ## Yang sudah jalan di versi ini
 
-- Tampilan baru: maskot Hihu, ikon app, mode gelap otomatis, tiga tab (Hari ini, Lomba, Tim) dengan tombol + (lihat [docs/desain.md](docs/desain.md))
+- Tampilan baru: trio maskot, ikon app, mode gelap otomatis, tiga tab (Hari ini, Lomba, Tim) dengan tombol + (lihat [docs/desain.md](docs/desain.md))
 
 - Login Google (Gmail pribadi), sesi tetap tersimpan dan tahan offline
 - Buat tim, gabung dengan kode 6 karakter, keluar tim, ganti peran, keluarkan anggota
@@ -2381,7 +2384,7 @@ FAACAAAAJAACd2dodAEDAABpdGFsAQsAAQAUAAQAAwABAAIBDAAAAAAAAQAAAAEAAAAAAQgCWAAA
 
 Pola desain mengikuti acuan [reven-eth](https://github.com/Galang6sa/reven-eth) (app Sinau). Polanya: datar tanpa bayangan, judul besar yang rapat, kartu "jangkar" gelap untuk ringkasan, nav mengambang berbentuk pil, dan maskot berpose di momen penting. Warna, ikon app, dan maskotnya berbeda dari acuan dan diambil dari referensi yang dilampirkan.
 
-![Maskot Hihu](gambar/maskot.png)
+![Maskot](gambar/maskot.png)
 
 ## Warna
 
@@ -2408,18 +2411,35 @@ Setiap warna punya tiga tingkat: *strong* untuk blok penuh, *soft* untuk tile da
   - Semua animasi mati jika "Hapus animasi" di HP aktif.
 - **Ikon** memakai Material Rounded, di dalam tile berwarna. Gayanya mengikuti ikon flex: latar pastel dengan glyph senada.
 
-## Maskot dan ikon app
+## Trio maskot dan ikon app
 
-Ada empat opsi maskot dengan 8 pose yang sama. Ganti lewat `MASKOT_AKTIF` di `tool/mascot.py`.
+Maskot memakai gaya bentuk dasar: badan satu bentuk geometris datar, tanpa tangan dan kaki, garis tepi, bayangan, pipi merah, atau kilau di mata.
+Karakternya datang dari bentuk badan dan mata: mata putih besar dengan pupil yang menempel di tepi sesuai arah pandang
+(atau mata titik tinta), dan ekspresi yang jelas (melirik, kelopak setengah turun, mata spiral saat panik).
 
-![Opsi maskot](gambar/opsi-maskot.png)
+Ada tiga maskot, masing-masing dengan 8 pose. Mereka satu geng, tetapi tidak selalu tampil bersama:
+tiap bagian app punya "pemilik", dan mereka baru kumpul di momen besar.
 
-| Opsi | Konsep | Ikon app |
+![Trio maskot](gambar/maskot.png)
+
+| Maskot | Sifat | Tampil di |
 | --- | --- | --- |
-| `hihu` | Burung hantu tinta; namanya dari bunyi "hu-hu" (bawaan) | Latar lime |
-| `lumi` | Bohlam ide lime, untuk lomba ide dan inovasi | Latar tinta |
-| `noto` | Kertas catatan lavender, cocok dengan catatan dan keputusan tim | Latar biru |
-| `roki` | Roket biru, untuk hackathon dan business plan | Latar lavender |
+| **Semi**, semanggi biru | Wajah tim, ramah, suka melirik. Empat lingkaran yang menyatu | Tab Tim: daftar tim, isi tim, keluar tim, ajakan membuat tim |
+| **Heksa**, segi enam lime | Si kalem yang rapi mencatat | Tab Hari ini (kalimat ringkasan, semua tugas beres), catatan, simpan dari WhatsApp, keluar akun |
+| **Koko**, kartu lomba coral | Si heboh: gampang panik, paling semangat merayakan. Kedua matanya menempel | Tab Lomba dan isi card (tahap, deadline, hasil), perubahan ditolak, error |
+
+Tampil bersama (`MascotGroup`):
+
+| Momen | Siapa |
+| --- | --- |
+| Layar masuk, belum punya tim | Heksa, Semi (melambai, di depan), Koko |
+| Card juara | Heksa, Koko (bermahkota, di depan), Semi |
+| Card finalis | Semi dan Koko |
+
+Saat bersama, hanya maskot paling depan yang memakai hiasan (konfeti, tanda tanya), dan yang lain melirik ke arahnya,
+supaya tetap rapi. Tiap maskot tetap bisa diketuk sendiri-sendiri, berkedip sendiri-sendiri, dan mengambang tidak serempak.
+
+![Tampil bersama](gambar/trio.png)
 
 Pose dan kapan munculnya:
 
@@ -2427,18 +2447,22 @@ Pose dan kapan munculnya:
 | --- | --- |
 | Normal | Keadaan biasa |
 | Halo | Layar masuk, beranda |
-| Senang | Semua tugas beres |
+| Senang | Semua tugas beres, perayaan |
 | Mikir | Belum ada isi |
-| Panik | Tenggat ≤ 2 hari, lewat tenggat, perubahan ditolak |
+| Panik | Tenggat ≤ 2 hari, lewat tenggat, perubahan ditolak, error |
 | Tidur | Tidak ada tugas |
 | Juara | Card selesai dengan juara |
 | Baca | Catatan kosong, tidak lolos |
 
-Ikon app menampilkan maskot aktif mengintip dari bawah. Ikonnya adaptif dan punya versi monokrom untuk ikon bertema Android 13+.
+Ikon app dipilih lewat `IKON_APP` di `tool/mascot.py`: satu maskot (`semi`, `heksa`, `koko`) atau `trio`.
+Bawaannya Semi, karena satu wajah besar paling terbaca di ukuran ikon dan di launcher berbentuk bulat;
+pada ikon trio, Heksa dan Koko terpotong di launcher bulat. Ikonnya adaptif dan punya versi monokrom untuk ikon bertema Android 13+.
 
-![Ikon](gambar/ikon.png)
+![Pilihan ikon](gambar/opsi-ikon.png)
 
-Bentuk maskot dan ikon berasal dari satu sumber, `tool/mascot.py`. Script ini menulis `lib/ui/mascot_data.dart`, ikon launcher di `assets/launcher/`, dan gambar pratinjau di `docs/gambar/`. Workflow "Terapkan update.md" menjalankannya otomatis setiap kali script itu berubah.
+Bentuk maskot dan ikon berasal dari satu sumber, `tool/mascot.py`. Script ini menulis `lib/ui/mascot_data.dart` (ketiga maskot),
+ikon launcher di `assets/launcher/`, dan gambar pratinjau di `docs/gambar/`. Workflow "Terapkan update.md" menjalankannya otomatis
+setiap kali script itu berubah.
 
 ## 30 Laws of UX dan penerapannya
 
@@ -2631,8 +2655,8 @@ Tampilan memakai pola acuan reven-eth: datar tanpa bayangan, judul besar, kartu 
 | --- | --- |
 | Warna | Tinta #17161B, biru #3760F9, lime #D2FC59, lavender #DAD9FB, plus coral untuk mendesak. Setiap warna punya arti tetap di seluruh app |
 | Huruf | Plus Jakarta Sans, dibundel di app supaya tetap tampil saat offline |
-| Maskot | Hihu, burung hantu dengan 8 pose (normal, halo, senang, mikir, panik, tidur, juara, baca). Muncul di layar kosong, peringatan, dan perayaan |
-| Ikon app | Hihu mengintip dari bawah di atas lime; adaptif, dengan versi monokrom |
+| Maskot | Trio bergaya bentuk dasar datar (tanpa tangan, kaki, pipi merah, kilau, bayangan), masing-masing 8 pose. Semi (semanggi biru) di tab Tim, Heksa (segi enam lime) di tab Hari ini dan catatan, Koko (kartu lomba coral, mata menempel) di tab Lomba dan isi card. Tampil bersama hanya di layar masuk, belum punya tim, dan card juara/finalis |
+| Ikon app | Semi mengintip dari bawah di atas lime (bisa diganti ke Heksa, Koko, atau trio lewat `IKON_APP`); adaptif, dengan versi monokrom |
 | Navigasi | Tiga tab (Hari ini, Lomba, Tim) dan satu tombol + lime |
 | Mode gelap | Mengikuti setelan HP |
 | Gerak | Animasi singkat (di bawah 400 ms), mati jika "Hapus animasi" aktif |
@@ -3426,6 +3450,7 @@ class ConfigMissingApp extends StatelessWidget {
             child: SingleChildScrollView(
               child: EmptyState(
                 pose: Pose.panik,
+                who: Cast.koko,
                 title: 'Konfigurasi belum diisi',
                 message: 'Belum ada: ${missing.join(', ')}.\n\n'
                     'Isi Variables di GitHub (lihat README), lalu jalankan ulang workflow Build Android.',
@@ -3514,7 +3539,14 @@ class _LoginScreenState extends State<LoginScreen> {
                         Text('Lomba', style: tt.labelLarge),
                       ]),
                       const SizedBox(height: 20),
-                      const Appear(index: 0, child: Align(alignment: Alignment.centerLeft, child: Mascot(Pose.halo, size: 168))),
+                      const Appear(
+                        index: 0,
+                        child: Align(
+                          alignment: Alignment.centerLeft,
+                          // Trio menyambut: Semi melambai, Heksa dan Koko meliriknya.
+                          child: MascotGroup([(Cast.heksa, Pose.normal), (Cast.semi, Pose.halo), (Cast.koko, Pose.normal)], size: 150),
+                        ),
+                      ),
                       const SizedBox(height: 8),
                       Appear(
                         index: 1,
@@ -3639,6 +3671,7 @@ class CardScreen extends StatelessWidget {
                   child: Center(
                     child: EmptyState(
                       pose: Pose.mikir,
+                      who: Cast.koko,
                       title: 'Card belum ada di HP ini',
                       message: 'Tunggu sinkron sebentar, atau card sudah dihapus.',
                     ),
@@ -3989,9 +4022,14 @@ class _SummaryTab extends StatelessWidget {
     switch (result) {
       case 'juara':
         await showCelebration(context,
-            title: rank == null ? 'Juara!' : 'Juara $rank!', message: 'Tercatat di prestasi tim. Bangga!', pose: Pose.juara);
+            title: rank == null ? 'Juara!' : 'Juara $rank!',
+            message: 'Tercatat di prestasi tim. Bangga!',
+            group: [(Cast.heksa, Pose.senang), (Cast.koko, Pose.juara), (Cast.semi, Pose.senang)]);
       case 'finalis':
-        await showCelebration(context, title: 'Finalis!', message: 'Langkah besar. Tercatat di prestasi tim.');
+        await showCelebration(context,
+            title: 'Finalis!',
+            message: 'Langkah besar. Tercatat di prestasi tim.',
+            group: [(Cast.semi, Pose.senang), (Cast.koko, Pose.senang)]);
       case 'tidak_lolos':
         showMessage(context, 'Tercatat. Tulis pelajarannya di Catatan supaya lomba berikutnya lebih kuat.');
       default:
@@ -4066,6 +4104,7 @@ class _SummaryTab extends StatelessWidget {
                       ? const EmptyState(
                           compact: true,
                           pose: Pose.mikir,
+                          who: Cast.koko,
                           title: 'Belum ada tahap',
                           message: 'Tambahkan tahap dari guidebook lomba, lengkap dengan deadline-nya.',
                         )
@@ -4224,7 +4263,7 @@ class _AnchorBox extends StatelessWidget {
         color: context.hc.anchor,
         child: Stack(children: [
           Padding(padding: const EdgeInsets.fromLTRB(20, 20, 20, 20), child: child),
-          Positioned(right: -18, top: -6, child: Mascot(pose, size: 104, onDark: true)),
+          Positioned(right: -18, top: -6, child: Mascot(pose, who: Cast.koko, size: 104, onDark: true)),
         ]),
       ),
     );
@@ -4611,7 +4650,8 @@ class _TasksTabState extends State<_TasksTab> {
     final ok = await runAction(context, () => taskRepo.setDone(id, done));
     if (!ok || !mounted || !done) return;
     if (openInCard == 1) {
-      await showCelebration(context, title: 'Semua tugas beres!', message: 'Card ini tidak punya tugas terbuka lagi.');
+      await showCelebration(context,
+          title: 'Semua tugas beres!', message: 'Card ini tidak punya tugas terbuka lagi.', who: Cast.koko);
     } else {
       showMessage(context, 'Tugas selesai', actionLabel: 'Batal', onAction: () => taskRepo.setDone(id, false));
     }
@@ -5202,6 +5242,7 @@ class _NotesTabState extends State<_NotesTab> {
                 return ListView(children: const [
                   EmptyState(
                     pose: Pose.baca,
+                    who: Cast.heksa,
                     title: 'Belum ada catatan',
                     message: 'Hasil rapat dan keputusan tim tinggal di sini, tidak tenggelam di grup chat. '
                         'Pesan WA juga bisa disimpan lewat menu Bagikan.',
@@ -5464,6 +5505,7 @@ class _CardsScreenState extends State<CardsScreen> {
                       if (all.isEmpty)
                         EmptyState(
                           pose: Pose.mikir,
+                          who: Cast.koko,
                           title: 'Belum ada lomba',
                           message: 'Tambahkan lomba yang sedang diincar. Tahap, tugas, dan persyaratannya dibuat otomatis.',
                           action: PillButton(
@@ -5479,6 +5521,7 @@ class _CardsScreenState extends State<CardsScreen> {
                           child: EmptyState(
                             compact: true,
                             pose: _filter == _Filter.selesai ? Pose.juara : Pose.tidur,
+                            who: Cast.koko,
                             title: 'Kosong',
                             message: 'Belum ada lomba dengan status "${_filterLabels[_filter]}".',
                           ),
@@ -5598,6 +5641,7 @@ Future<void> startNewCard(BuildContext context, {String? teamId}) async {
         confirm: 'Buat tim',
         danger: false,
         pose: Pose.mikir,
+        who: Cast.semi,
       );
       if (create && context.mounted) await createTeamFlow(context);
       return;
@@ -6051,6 +6095,7 @@ Future<void> showProfileSheet(BuildContext context) async {
         : 'Data di HP ini dihapus. Data tim tetap aman di server.',
     confirm: pending > 0 ? 'Tetap keluar' : 'Keluar',
     pose: pending > 0 ? Pose.panik : Pose.tidur,
+    who: Cast.heksa,
   );
   if (ok) await signOut();
 }
@@ -6799,6 +6844,8 @@ class EmptyState extends StatelessWidget {
   const EmptyState({
     super.key,
     required this.pose,
+    this.who = Cast.semi,
+    this.group,
     required this.title,
     required this.message,
     this.action,
@@ -6807,6 +6854,12 @@ class EmptyState extends StatelessWidget {
   });
 
   final Pose pose;
+
+  /// Maskot yang tampil (lihat pembagian di mascot.dart).
+  final Cast who;
+
+  /// Jika diisi, beberapa maskot tampil bersama (hanya pada versi tidak ringkas).
+  final List<(Cast, Pose)>? group;
   final String title;
   final String message;
   final Widget? action;
@@ -6821,7 +6874,7 @@ class EmptyState extends StatelessWidget {
         color: hc.card,
         padding: const EdgeInsets.fromLTRB(14, 12, 18, 12),
         child: Row(children: [
-          Mascot(pose, size: 64, animate: animateMascot),
+          Mascot(pose, who: who, size: 64, animate: animateMascot),
           const SizedBox(width: 12),
           Expanded(
             child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
@@ -6839,7 +6892,10 @@ class EmptyState extends StatelessWidget {
       child: Column(
         mainAxisSize: MainAxisSize.min,
         children: [
-          Mascot(pose, size: 148, animate: animateMascot),
+          if (group != null)
+            MascotGroup(group!, size: 140, animate: animateMascot)
+          else
+            Mascot(pose, who: who, size: 148, animate: animateMascot),
           const SizedBox(height: 16),
           Text(title, textAlign: TextAlign.center, style: context.tt.titleLarge),
           const SizedBox(height: 6),
@@ -7057,8 +7113,19 @@ void showMessage(BuildContext context, String message, {String? actionLabel, Voi
 }
 
 /// Perayaan singkat untuk momen puncak (Peak-End Rule): maskot, judul, satu tombol.
-Future<void> showCelebration(BuildContext context, {required String title, required String message, Pose pose = Pose.senang}) {
+/// Momen besar tim memakai [group] (duo/trio); momen pribadi cukup satu maskot.
+Future<void> showCelebration(
+  BuildContext context, {
+  required String title,
+  required String message,
+  Pose pose = Pose.senang,
+  Cast who = Cast.semi,
+  List<(Cast, Pose)>? group,
+}) {
   HapticFeedback.heavyImpact();
+  final mascot = group != null
+      ? MascotGroup(group, size: 130, onDark: true)
+      : Mascot(pose, who: who, size: 170, onDark: true);
   return showGeneralDialog<void>(
     context: context,
     barrierDismissible: true,
@@ -7076,7 +7143,7 @@ Future<void> showCelebration(BuildContext context, {required String title, requi
             child: Column(
               mainAxisSize: MainAxisSize.min,
               children: [
-                Mascot(pose, size: 170, onDark: true),
+                mascot,
                 const SizedBox(height: 12),
                 Text(title, textAlign: TextAlign.center, style: dialogContext.tt.displaySmall?.copyWith(color: dialogContext.hc.onAnchor)),
                 const SizedBox(height: 6),
@@ -7259,26 +7326,46 @@ import 'package:flutter/services.dart';
 
 part 'mascot_data.dart';
 
-/// Pose maskot Hihu Lomba. Bentuk dan maskot yang dipakai ditentukan oleh
-/// tool/mascot.py (MASKOT_AKTIF), sumber yang sama dengan ikon app dan pratinjau.
+/// Pose maskot. Bentuk tiap maskot (Cast) berasal dari tool/mascot.py,
+/// sumber yang sama dengan ikon app dan gambar pratinjau di docs/gambar.
+///
+/// Siapa tampil di mana:
+/// * Semi: tab Tim, anggota, undangan. Wajah tim.
+/// * Heksa: tab Hari ini, catatan, simpan dari WhatsApp.
+/// * Koko: tab Lomba, isi card (tahap, deadline, hasil), dan error.
+/// * Bersama ([MascotGroup]): layar masuk, belum punya tim, card juara/finalis.
 enum Pose { normal, halo, senang, mikir, panik, tidur, juara, baca }
 
 class _Layer {
-  const _Layer(this.role, this.d, {this.stroke = 0, this.alpha = 1});
+  const _Layer(this.role, this.d, {this.stroke = 0, this.alpha = 1, this.prop = false});
 
   final String role;
   final String d;
   final double stroke;
   final double alpha;
+
+  /// Hiasan (konfeti, tanda tanya, zz). Disembunyikan saat props = false.
+  final bool prop;
 }
 
 class _Eyes {
   const _Eyes(this.style, this.dx, this.dy);
 
-  /// 'open', 'wide', 'happy', atau 'closed'.
+  /// 'open', 'lid' (atas terpotong datar), 'wide', 'happy', 'closed', atau
+  /// 'none' (wajah digambar lewat lapisan biasa).
   final String style;
+
+  /// Arah pandang sebagai vektor satuan; (0, 0) = lurus ke depan.
   final double dx;
   final double dy;
+}
+
+class _EyeSpot {
+  const _EyeSpot(this.x, this.y, this.r);
+
+  final double x;
+  final double y;
+  final double r;
 }
 
 class _PoseData {
@@ -7287,6 +7374,39 @@ class _PoseData {
   final _Eyes eyes;
   final double tilt;
   final List<_Layer> layers;
+}
+
+class _CastData {
+  const _CastData({
+    required this.name,
+    required this.eyeMode,
+    required this.eyeSpots,
+    required this.pupilRatio,
+    required this.lidCut,
+    required this.arcHalf,
+    required this.arcLift,
+    required this.arcStroke,
+    required this.variants,
+    required this.poses,
+  });
+
+  final String name;
+
+  /// 'sclera' (mata putih + pupil) atau 'dot' (mata titik tinta).
+  final String eyeMode;
+  final List<_EyeSpot> eyeSpots;
+  final double pupilRatio;
+  final double lidCut;
+  final double arcHalf;
+  final double arcLift;
+  final double arcStroke;
+  final Map<String, Map<String, int>> variants;
+  final Map<Pose, _PoseData> poses;
+}
+
+/// Nama maskot untuk teks dan pembaca layar.
+extension CastName on Cast {
+  String get label => _cast[this]!.name;
 }
 
 final Map<String, Path> _pathCache = {};
@@ -7323,33 +7443,36 @@ Path _parsePath(String d) => _pathCache.putIfAbsent(d, () {
 
 class _MascotPainter extends CustomPainter {
   _MascotPainter({
+    required this.who,
     required this.pose,
     required this.variant,
     required this.blink,
     required this.lift,
     required this.stretch,
+    required this.look,
+    required this.props,
   });
 
+  final Cast who;
   final Pose pose;
   final String variant;
   final double blink;
   final double lift;
   final double stretch;
+  final Offset? look;
+  final bool props;
 
-  Color _color(String role) => Color(_variants[variant]?[role] ?? 0xFF000000);
+  _CastData get _data => _cast[who]!;
+
+  Color _color(String role) => Color(_data.variants[variant]?[role] ?? 0xFF000000);
 
   @override
   void paint(Canvas canvas, Size size) {
-    final data = _poseData[pose]!;
+    final data = _data.poses[pose]!;
     final s = size.shortestSide / 300;
     canvas.save();
     canvas.translate((size.width - 300 * s) / 2, (size.height - 300 * s) / 2);
     canvas.scale(s);
-
-    // Bayangan tetap di lantai.
-    for (final l in data.layers) {
-      if (l.role == 'shadow') _drawLayer(canvas, l);
-    }
 
     canvas.translate(150, 262 - lift);
     canvas.rotate(data.tilt * math.pi / 180);
@@ -7358,10 +7481,9 @@ class _MascotPainter extends CustomPainter {
 
     // Lapisan bernama 'eyes' menandai urutan mata (di atas badan, di bawah aksesori).
     for (final l in data.layers) {
-      if (l.role == 'shadow') continue;
       if (l.role == 'eyes') {
         _drawEyes(canvas, data.eyes);
-      } else {
+      } else if (props || !l.prop) {
         _drawLayer(canvas, l);
       }
     }
@@ -7383,84 +7505,113 @@ class _MascotPainter extends CustomPainter {
   }
 
   void _drawEyes(Canvas canvas, _Eyes e) {
+    if (e.style == 'none') return;
+    final cast = _data;
     final white = Paint()..color = _color('eyeWhite');
-    final pupil = Paint()..color = _color('pupil');
-    for (final c in const [_eyeLeft, _eyeRight]) {
+    final ink = Paint()..color = _color('pupil');
+    // Arah pandang dari luar (mis. melirik teman dalam MascotGroup) hanya untuk mata terbuka.
+    final dir = (look != null && (e.style == 'open' || e.style == 'lid')) ? look! : Offset(e.dx, e.dy);
+    final open = 1 - 0.92 * blink;
+    for (final spot in cast.eyeSpots) {
+      final c = Offset(spot.x, spot.y);
+      final r = spot.r;
       if (e.style == 'happy' || e.style == 'closed') {
-        final happy = e.style == 'happy';
+        final half = r * cast.arcHalf;
+        final lift = half * cast.arcLift * 2;
         final p = Path();
-        if (happy) {
+        if (e.style == 'happy') {
           p
-            ..moveTo(c.dx - _arcHalf, c.dy + _arcLift / 2)
-            ..cubicTo(c.dx - _arcHalf * 0.6, c.dy - _arcLift, c.dx + _arcHalf * 0.6, c.dy - _arcLift,
-                c.dx + _arcHalf, c.dy + _arcLift / 2);
+            ..moveTo(c.dx - half, c.dy + lift / 2)
+            ..cubicTo(c.dx - half * 0.6, c.dy - lift, c.dx + half * 0.6, c.dy - lift, c.dx + half, c.dy + lift / 2);
         } else {
           p
-            ..moveTo(c.dx - _arcHalf, c.dy)
-            ..cubicTo(c.dx - _arcHalf * 0.6, c.dy + _arcLift, c.dx + _arcHalf * 0.6, c.dy + _arcLift,
-                c.dx + _arcHalf, c.dy);
+            ..moveTo(c.dx - half, c.dy)
+            ..cubicTo(c.dx - half * 0.6, c.dy + lift, c.dx + half * 0.6, c.dy + lift, c.dx + half, c.dy);
         }
         canvas.drawPath(
           p,
           Paint()
             ..color = _color('eyeStroke')
             ..style = PaintingStyle.stroke
-            ..strokeWidth = _arcStroke
+            ..strokeWidth = cast.arcStroke
             ..strokeCap = StrokeCap.round,
         );
         continue;
       }
-      final wide = e.style == 'wide';
-      final open = 1 - 0.92 * blink;
-      if (_eyeMode == 'sclera' || wide) {
-        // Mata putih dengan pupil (atau mata kaget pada maskot bermata titik).
-        final r = _eyeMode == 'sclera' ? _eyeRadius + (wide ? 3 : 0) : _eyeRadius * 1.55;
+      canvas.save();
+      if (e.style == 'lid') {
+        // Kelopak setengah turun: bagian atas mata terpotong datar.
+        canvas.clipRect(Rect.fromLTRB(c.dx - r * 2, c.dy - r * cast.lidCut, c.dx + r * 2, c.dy + r * 3));
+      }
+      if (e.style == 'wide') {
+        // Kaget: mata putih membesar, pupil mengecil di tengah.
+        final rw = r * (cast.eyeMode == 'sclera' ? 1.12 : 1.75);
+        final oval = Rect.fromCenter(center: c, width: rw * 2, height: rw * 2 * open);
+        canvas.drawOval(oval, white);
+        canvas.clipPath(Path()..addOval(oval));
+        canvas.drawCircle(c, rw * 0.28, ink);
+      } else if (cast.eyeMode == 'sclera') {
+        // Mata putih; pupil menempel di tepi sesuai arah pandang.
         final oval = Rect.fromCenter(center: c, width: r * 2, height: r * 2 * open);
         canvas.drawOval(oval, white);
-        canvas.save();
         canvas.clipPath(Path()..addOval(oval));
-        final pr = wide ? r * 0.24 : _pupilRadius;
-        final at = wide ? c : c + Offset(e.dx * _gazeScale, e.dy * _gazeScale);
-        canvas.drawCircle(at, pr, pupil);
-        if (!wide) canvas.drawCircle(at + Offset(-pr * 0.36, -pr * 0.36), pr * 0.32, white);
-        canvas.restore();
+        final pr = r * cast.pupilRatio;
+        canvas.drawCircle(c + dir * (r - pr), pr, ink);
       } else {
-        // Mata titik dengan kilau kecil.
-        final at = c + Offset(e.dx * _gazeScale, e.dy * _gazeScale);
+        // Mata titik tinta.
         canvas.drawOval(
-          Rect.fromCenter(center: at, width: _eyeRadius * 2, height: _eyeRadius * 2.3 * open),
-          pupil,
+          Rect.fromCenter(center: c + dir * (r * 0.35), width: r * 2, height: r * 2.3 * open),
+          ink,
         );
-        if (open > 0.5) {
-          canvas.drawCircle(at + const Offset(-_eyeRadius * 0.36, -_eyeRadius * 0.42), _eyeRadius * 0.34, white);
-        }
       }
+      canvas.restore();
     }
   }
 
   @override
   bool shouldRepaint(_MascotPainter old) =>
-      old.pose != pose || old.variant != variant || old.blink != blink || old.lift != lift || old.stretch != stretch;
+      old.who != who ||
+      old.pose != pose ||
+      old.variant != variant ||
+      old.blink != blink ||
+      old.lift != lift ||
+      old.stretch != stretch ||
+      old.look != look ||
+      old.props != props;
 }
 
-/// Maskot app. Berkedip sesekali, dan melompat kecil saat diketuk.
+/// Satu maskot. Berkedip sesekali, dan melompat kecil saat diketuk.
 /// Varian warna otomatis mengikuti latar terang atau gelap.
 class Mascot extends StatefulWidget {
   const Mascot(
     this.pose, {
     super.key,
+    this.who = Cast.semi,
     this.size = 96,
     this.onDark,
     this.animate = true,
+    this.look,
+    this.props = true,
+    this.phase = 0,
     this.semanticLabel,
   });
 
   final Pose pose;
+  final Cast who;
   final double size;
 
-  /// null = ikut tema (mode gelap memakai varian lime).
+  /// null = ikut tema (mode gelap memakai varian 'gelap').
   final bool? onDark;
   final bool animate;
+
+  /// Arah pandang pengganti (vektor satuan), untuk melirik maskot lain.
+  final Offset? look;
+
+  /// false = tanpa hiasan (konfeti, tanda tanya, zz).
+  final bool props;
+
+  /// Awal gerak mengambang (0..1), supaya beberapa maskot tidak bergerak serempak.
+  final double phase;
   final String? semanticLabel;
 
   @override
@@ -7469,7 +7620,7 @@ class Mascot extends StatefulWidget {
 
 class _MascotState extends State<Mascot> with TickerProviderStateMixin {
   late final AnimationController _idle =
-      AnimationController(vsync: this, duration: const Duration(milliseconds: 2800));
+      AnimationController(vsync: this, duration: const Duration(milliseconds: 2800), value: widget.phase);
   late final AnimationController _blink =
       AnimationController(vsync: this, duration: const Duration(milliseconds: 140));
   late final AnimationController _hop =
@@ -7496,8 +7647,8 @@ class _MascotState extends State<Mascot> with TickerProviderStateMixin {
   void _sync() {
     if (_alive) {
       // Mengambang pelan hanya untuk maskot besar, supaya list tetap tenang.
-      if (widget.size >= 120 && !_idle.isAnimating) _idle.repeat();
-      if (widget.size < 120 && _idle.isAnimating) _idle.stop();
+      if (widget.size >= 110 && !_idle.isAnimating) _idle.repeat();
+      if (widget.size < 110 && _idle.isAnimating) _idle.stop();
       _blinkTimer ??= _scheduleBlink();
     } else {
       _idle.stop();
@@ -7536,7 +7687,7 @@ class _MascotState extends State<Mascot> with TickerProviderStateMixin {
     final variant = dark ? 'gelap' : 'terang';
     return Semantics(
       image: true,
-      label: widget.semanticLabel ?? '$mascotName, maskot Hihu Lomba',
+      label: widget.semanticLabel ?? '${widget.who.label}, maskot Hihu Lomba',
       child: GestureDetector(
         onTap: _onTap,
         behavior: HitTestBehavior.opaque,
@@ -7549,15 +7700,77 @@ class _MascotState extends State<Mascot> with TickerProviderStateMixin {
               return CustomPaint(
                 size: Size.square(widget.size),
                 painter: _MascotPainter(
+                  who: widget.who,
                   pose: widget.pose,
                   variant: variant,
                   blink: _blink.value,
                   lift: bob + 26 * hop,
                   stretch: 1 + 0.06 * hop,
+                  look: widget.look,
+                  props: widget.props,
                 ),
               );
             },
           ),
+        ),
+      ),
+    );
+  }
+}
+
+/// Dua atau tiga maskot tampil bersama, berdiri berdempetan.
+///
+/// Urutan kiri ke kanan. Pada trio, yang di tengah paling besar dan paling depan;
+/// pada duo, yang kanan. Hanya yang paling depan memakai hiasan; yang lain
+/// melirik ke arahnya. Tiap maskot tetap bisa diketuk sendiri-sendiri.
+class MascotGroup extends StatelessWidget {
+  const MascotGroup(this.members, {super.key, this.size = 150, this.onDark, this.animate = true, this.semanticLabel});
+
+  final List<(Cast, Pose)> members;
+
+  /// Tinggi kelompok (= ukuran maskot paling depan).
+  final double size;
+  final bool? onDark;
+  final bool animate;
+  final String? semanticLabel;
+
+  @override
+  Widget build(BuildContext context) {
+    final n = members.length;
+    final front = n.isOdd ? n ~/ 2 : n - 1;
+    final sizes = [for (var i = 0; i < n; i++) (i == front || n < 3) ? size : size * _groupSide];
+    final lefts = <double>[];
+    var x = 0.0;
+    for (final s in sizes) {
+      lefts.add(x);
+      x += s * (1 - _groupOverlap);
+    }
+    final width = lefts.last + sizes.last;
+    final order = [for (var i = 0; i < n; i++) if (i != front) i, front];
+    return Semantics(
+      image: true,
+      label: semanticLabel ?? '${members.map((m) => m.$1.label).join(', ')}, maskot Hihu Lomba',
+      child: ExcludeSemantics(
+        child: SizedBox(
+          width: width,
+          height: size,
+          child: Stack(clipBehavior: Clip.none, children: [
+            for (final i in order)
+              Positioned(
+                left: lefts[i],
+                bottom: 0,
+                child: Mascot(
+                  members[i].$2,
+                  who: members[i].$1,
+                  size: sizes[i],
+                  onDark: onDark,
+                  animate: animate,
+                  props: i == front,
+                  look: i == front ? null : Offset(i < front ? 0.925 : -0.925, -0.381),
+                  phase: i / n,
+                ),
+              ),
+          ]),
         ),
       ),
     );
@@ -7568,182 +7781,431 @@ class _MascotState extends State<Mascot> with TickerProviderStateMixin {
 ### `lib/ui/mascot_data.dart`
 ```dart
 // DIBUAT OTOMATIS oleh tool/mascot.py. Jangan diedit manual:
-// ganti MASKOT_AKTIF atau bentuknya di tool/mascot.py lalu jalankan ulang.
+// ubah bentuknya di tool/mascot.py lalu jalankan ulang.
 
 part of 'mascot.dart';
 
-/// Nama maskot yang sedang dipakai.
-const mascotName = 'Hihu';
+/// Trio maskot Hihu Lomba.
+enum Cast {
+  /// Semanggi biru, wajah tim: empat lingkaran menyatu. Ramah, mata beda ukuran, suka melirik.
+  semi,
+  /// Segi enam lime, si kalem: rapi mencatat dan mengurus tugas harian. Mata titik.
+  heksa,
+  /// Kartu lomba coral, si heboh: gampang panik, paling semangat merayakan. Matanya menempel.
+  koko,
+}
 
-const _variants = <String, Map<String, int>>{
-  'terang': {
-    'beak': 0xFFD2FC59,
-    'blue': 0xFF3760F9,
-    'body': 0xFF17161B,
-    'coral': 0xFFFF7B67,
-    'detail': 0xFFDAD9FB,
-    'eyeStroke': 0xFFFFFFFF,
-    'eyeWhite': 0xFFFFFFFF,
-    'feet': 0xFFD2FC59,
-    'ink': 0xFF17161B,
-    'lavender': 0xFFDAD9FB,
-    'lime': 0xFFD2FC59,
-    'pupil': 0xFF17161B,
-    'shadow': 0xFF17161B,
-    'trophy': 0xFFD2FC59,
-    'white': 0xFFFFFFFF,
-  },
-  'gelap': {
-    'beak': 0xFF3760F9,
-    'blue': 0xFF8FA6FF,
-    'body': 0xFFD2FC59,
-    'coral': 0xFFFF7B67,
-    'detail': 0xFFDAD9FB,
-    'eyeStroke': 0xFF17161B,
-    'eyeWhite': 0xFFFFFFFF,
-    'feet': 0xFFFFFFFF,
-    'ink': 0xFF17161B,
-    'lavender': 0xFFDAD9FB,
-    'lime': 0xFFD2FC59,
-    'pupil': 0xFF17161B,
-    'shadow': 0xFF000000,
-    'trophy': 0xFF3760F9,
-    'white': 0xFFFFFFFF,
-  },
+const _cast = <Cast, _CastData>{
+  Cast.semi: _CastData(
+    name: 'Semi',
+    eyeMode: 'sclera',
+    eyeSpots: [_EyeSpot(121.0, 152.0, 25.0), _EyeSpot(172.0, 146.0, 30.0)],
+    pupilRatio: 0.48,
+    lidCut: 0.12,
+    arcHalf: 0.72,
+    arcLift: 0.5,
+    arcStroke: 8.0,
+    variants: {
+      'terang': {
+        'body': 0xFF3760F9,
+        'c1': 0xFFD2FC59,
+        'c2': 0xFFFF7B67,
+        'c3': 0xFF3760F9,
+        'drop': 0xFF3760F9,
+        'eyeStroke': 0xFF17161B,
+        'eyeWhite': 0xFFFFFFFF,
+        'mark': 0xFF17161B,
+        'mouth': 0xFF17161B,
+        'paper': 0xFFFFFFFF,
+        'paperLine': 0xFFB9B7F7,
+        'pupil': 0xFF17161B,
+        'trophy': 0xFFD2FC59,
+        'trophyMark': 0xFF17161B,
+      },
+      'gelap': {
+        'body': 0xFF4A6DFF,
+        'c1': 0xFFD2FC59,
+        'c2': 0xFFFF7B67,
+        'c3': 0xFFDAD9FB,
+        'drop': 0xFF8FA6FF,
+        'eyeStroke': 0xFF17161B,
+        'eyeWhite': 0xFFFFFFFF,
+        'mark': 0xFFDAD9FB,
+        'mouth': 0xFF17161B,
+        'paper': 0xFFFFFFFF,
+        'paperLine': 0xFFB9B7F7,
+        'pupil': 0xFF17161B,
+        'trophy': 0xFFD2FC59,
+        'trophyMark': 0xFF17161B,
+      },
+    },
+    poses: {
+      Pose.normal: _PoseData(
+        eyes: _Eyes('open', 0.707, -0.707),
+        tilt: 0.0,
+        layers: [
+          _Layer('body', 'E 104 118 52 52 E 196 118 52 52 E 104 208 52 52 E 196 208 52 52 E 150 163 66 60'),
+          _Layer('eyes', ''),
+        ],
+      ),
+      Pose.halo: _PoseData(
+        eyes: _Eyes('open', 0.581, 0.814),
+        tilt: -8.0,
+        layers: [
+          _Layer('body', 'E 104 118 52 52 E 196 118 52 52 E 104 208 52 52 E 196 208 52 52 E 150 163 66 60'),
+          _Layer('eyes', ''),
+          _Layer('mouth', 'M 135 192 L 161 192 C 161 205.3 135 205.3 135 192 Z'),
+          _Layer('mark', 'M 250.1 46.7 C 255.6 48.7 258.8 54.3 257.8 60.1 M 254.2 35.4 C 265.2 39.4 271.7 50.7 269.6 62.2', stroke: 6.0, prop: true),
+        ],
+      ),
+      Pose.senang: _PoseData(
+        eyes: _Eyes('happy', 0.0, 0.0),
+        tilt: 0.0,
+        layers: [
+          _Layer('body', 'E 104 112.2 52 54.1 E 196 112.2 52 54.1 E 104 205.8 52 54.1 E 196 205.8 52 54.1 E 150 159 66 62.4'),
+          _Layer('eyes', ''),
+          _Layer('mouth', 'M 126 194 L 168 194 C 168 213.9 126 213.9 126 194 Z'),
+          _Layer('c1', 'E 40 70 7 7', prop: true),
+          _Layer('c2', 'M 246.7 43.5 L 265.8 54.5 C 267.5 55.5 269.6 54.9 270.6 53.2 C 271.5 51.6 271 49.4 269.3 48.5 L 250.2 37.5 C 248.5 36.5 246.4 37.1 245.4 38.8 C 244.5 40.4 245 42.6 246.7 43.5 Z', prop: true),
+          _Layer('c1', 'M 272.6 110.3 L 277.1 128.1 L 259.8 123.5 Z', prop: true),
+          _Layer('c3', 'M 25.4 148.5 L 39.1 136.9 C 40.6 135.7 40.8 133.4 39.6 132 C 38.3 130.5 36.1 130.3 34.6 131.5 L 20.9 143.1 C 19.4 144.3 19.2 146.6 20.4 148 C 21.7 149.5 23.9 149.7 25.4 148.5 Z', prop: true),
+          _Layer('c2', 'E 64 30 5 5', prop: true),
+        ],
+      ),
+      Pose.mikir: _PoseData(
+        eyes: _Eyes('open', -0.625, -0.781),
+        tilt: -6.0,
+        layers: [
+          _Layer('body', 'E 104 118 52 52 E 196 118 52 52 E 104 208 52 52 E 196 208 52 52 E 150 163 66 60'),
+          _Layer('eyes', ''),
+          _Layer('mouth', 'M 152 200 L 168 196', stroke: 6.0),
+          _Layer('mark', 'M 239 46 C 239 30 262 28 262 44 C 262 54 250 54 250 65', stroke: 7.0, prop: true),
+          _Layer('mark', 'E 250 78 5 5', prop: true),
+        ],
+      ),
+      Pose.panik: _PoseData(
+        eyes: _Eyes('none', 0.0, 0.0),
+        tilt: 0.0,
+        layers: [
+          _Layer('body', 'E 104 118 52 52 E 196 118 52 52 E 104 208 52 52 E 196 208 52 52 E 150 163 66 60'),
+          _Layer('eyeWhite', 'E 121 152 27 27 E 172 146 32 32'),
+          _Layer('pupil', 'E 124 150 6.5 6.5'),
+          _Layer('pupil', 'M 172 144 L 172.6 143.7 L 173.4 143.6 L 174.3 143.7 L 175.1 144.2 L 175.9 145 L 176.4 146 L 176.7 147.3 L 176.6 148.6 L 176 150 L 175 151.3 L 173.7 152.3 L 172 152.9 L 170.1 153 L 168.1 152.7 L 166.3 151.7 L 164.6 150.3 L 163.4 148.3 L 162.7 146 L 162.6 143.5 L 163.2 140.9 L 164.5 138.5 L 166.5 136.5 L 169.1 135 L 172 134.2 L 175.2 134.2 L 178.3 135.1 L 181.2 136.8 L 183.6 139.3 L 185.3 142.4 L 186.2 146 L 186.1 149.8 L 185 153.5 L 182.9 156.9 L 179.9 159.7 L 176.2 161.7 L 172 162.7 L 167.6 162.5 L 163.3 161.1 L 159.4 158.6 L 156.2 155.1 L 153.9 150.8 L 152.9 146 L 153.1 140.9 L 154.7 136 L 157.6 131.6 L 161.6 128 L 166.5 125.6 L 172 124.4 L 177.7 124.8 L 183.2 126.6 L 188.1 129.9 L 192.1 134.4 L 194.8 139.9 L 196 146', stroke: 4.5),
+          _Layer('mouth', 'M 131 200 Q 133.8 196 136.7 200 Q 139.5 204 142.3 200 Q 145.2 196 148 200 Q 150.8 204 153.7 200 Q 156.5 196 159.3 200 Q 162.2 204 165 200', stroke: 6.0),
+          _Layer('drop', 'M 246 54.4 C 250.4 64.3 257 70.9 257 77 C 257 83.5 252.1 87.4 246 87.4 C 239.9 87.4 235 83.5 235 77 C 235 70.9 241.6 64.3 246 54.4 Z', prop: true),
+        ],
+      ),
+      Pose.tidur: _PoseData(
+        eyes: _Eyes('closed', 0.0, 0.0),
+        tilt: 0.0,
+        layers: [
+          _Layer('body', 'E 104 123.8 52 49.9 E 196 123.8 52 49.9 E 104 210.2 52 49.9 E 196 210.2 52 49.9 E 150 167 66 57.6'),
+          _Layer('eyes', ''),
+          _Layer('mouth', 'E 150 198 6 7'),
+          _Layer('mark', 'M 224 62 L 240 62 L 224 78 L 240 78', stroke: 5.0, prop: true),
+          _Layer('mark', 'M 249 25 L 271 25 L 249 47 L 271 47', stroke: 6.0, prop: true),
+        ],
+      ),
+      Pose.juara: _PoseData(
+        eyes: _Eyes('happy', 0.0, 0.0),
+        tilt: 0.0,
+        layers: [
+          _Layer('body', 'E 104 112.2 52 54.1 E 196 112.2 52 54.1 E 104 205.8 52 54.1 E 196 205.8 52 54.1 E 150 159 66 62.4'),
+          _Layer('trophy', 'M 80.3 83.1 L 72.1 54.5 L 92.2 64.7 L 98.8 27.9 L 123.9 55.6 L 135.5 36.3 L 143.7 64.9 Z'),
+          _Layer('eyes', ''),
+          _Layer('mouth', 'M 126 194 L 168 194 C 168 213.9 126 213.9 126 194 Z'),
+          _Layer('c2', 'E 40 76 7 7', prop: true),
+          _Layer('c3', 'M 254.2 60.5 L 273.3 49.5 C 275 48.6 275.5 46.4 274.6 44.8 C 273.6 43.1 271.5 42.5 269.8 43.5 L 250.7 54.5 C 249 55.4 248.5 57.6 249.4 59.2 C 250.4 60.9 252.5 61.5 254.2 60.5 Z', prop: true),
+          _Layer('c1', 'M 266.3 122.2 L 277.9 136.3 L 260.2 139.5 Z', prop: true),
+          _Layer('c1', 'M 24.9 146.9 L 38.6 158.5 C 40.1 159.7 42.3 159.5 43.6 158 C 44.8 156.6 44.6 154.3 43.1 153.1 L 29.4 141.5 C 27.9 140.3 25.7 140.5 24.4 142 C 23.2 143.4 23.4 145.7 24.9 146.9 Z', prop: true),
+          _Layer('c3', 'E 238 18 5 5', prop: true),
+        ],
+      ),
+      Pose.baca: _PoseData(
+        eyes: _Eyes('lid', 0.1, 0.995),
+        tilt: 0.0,
+        layers: [
+          _Layer('body', 'E 104 118 52 52 E 196 118 52 52 E 104 208 52 52 E 196 208 52 52 E 150 163 66 60'),
+          _Layer('eyes', ''),
+          _Layer('paper', 'M 104 196 Q 127 186 150 196 Q 173 186 196 196 L 196 250 Q 173 240 150 250 Q 127 240 104 250 Z'),
+          _Layer('paperLine', 'M 114 212 Q 126 208 140 212 M 160 212 Q 174 208 186 212 M 114 224 Q 126 220 140 224 M 160 224 Q 174 220 186 224 M 114 236 Q 126 232 140 236 M 160 236 Q 174 232 186 236 M 150 200 L 150 246', stroke: 4.0),
+        ],
+      ),
+    },
+  ),
+  Cast.heksa: _CastData(
+    name: 'Heksa',
+    eyeMode: 'dot',
+    eyeSpots: [_EyeSpot(123.0, 146.0, 13.5), _EyeSpot(177.0, 146.0, 13.5)],
+    pupilRatio: 0.5,
+    lidCut: 0.0,
+    arcHalf: 1.3,
+    arcLift: 0.55,
+    arcStroke: 7.0,
+    variants: {
+      'terang': {
+        'body': 0xFFD2FC59,
+        'c1': 0xFFD2FC59,
+        'c2': 0xFFFF7B67,
+        'c3': 0xFF3760F9,
+        'drop': 0xFF3760F9,
+        'eyeStroke': 0xFF17161B,
+        'eyeWhite': 0xFFFFFFFF,
+        'mark': 0xFF17161B,
+        'mouth': 0xFF17161B,
+        'paper': 0xFFFFFFFF,
+        'paperLine': 0xFFB9B7F7,
+        'pupil': 0xFF17161B,
+        'trophy': 0xFFD2FC59,
+        'trophyMark': 0xFF17161B,
+      },
+      'gelap': {
+        'body': 0xFFD2FC59,
+        'c1': 0xFFD2FC59,
+        'c2': 0xFFFF7B67,
+        'c3': 0xFFDAD9FB,
+        'drop': 0xFF8FA6FF,
+        'eyeStroke': 0xFF17161B,
+        'eyeWhite': 0xFFFFFFFF,
+        'mark': 0xFFDAD9FB,
+        'mouth': 0xFF17161B,
+        'paper': 0xFFFFFFFF,
+        'paperLine': 0xFFB9B7F7,
+        'pupil': 0xFF17161B,
+        'trophy': 0xFFD2FC59,
+        'trophyMark': 0xFF17161B,
+      },
+    },
+    poses: {
+      Pose.normal: _PoseData(
+        eyes: _Eyes('open', 0.857, -0.514),
+        tilt: 0.0,
+        layers: [
+          _Layer('body', 'M 245 145.5 Q 258 168 245 190.5 L 217 239 Q 204 261.5 178 261.5 L 122 261.5 Q 96 261.5 83 239 L 55 190.5 Q 42 168 55 145.5 L 83 97 Q 96 74.5 122 74.5 L 178 74.5 Q 204 74.5 217 97 Z'),
+          _Layer('eyes', ''),
+          _Layer('mouth', 'M 141 180 Q 150 187 159 180', stroke: 6.0),
+        ],
+      ),
+      Pose.halo: _PoseData(
+        eyes: _Eyes('open', 0.0, 0.0),
+        tilt: 8.0,
+        layers: [
+          _Layer('body', 'M 245 145.5 Q 258 168 245 190.5 L 217 239 Q 204 261.5 178 261.5 L 122 261.5 Q 96 261.5 83 239 L 55 190.5 Q 42 168 55 145.5 L 83 97 Q 96 74.5 122 74.5 L 178 74.5 Q 204 74.5 217 97 Z'),
+          _Layer('eyes', ''),
+          _Layer('mouth', 'M 137 178 L 163 178 C 163 191.3 137 191.3 137 178 Z'),
+          _Layer('mark', 'M 250.1 50.7 C 255.6 52.7 258.8 58.3 257.8 64.1 M 254.2 39.4 C 265.2 43.4 271.7 54.7 269.6 66.2', stroke: 6.0, prop: true),
+        ],
+      ),
+      Pose.senang: _PoseData(
+        eyes: _Eyes('happy', 0.0, 0.0),
+        tilt: 0.0,
+        layers: [
+          _Layer('body', 'M 245 140.8 Q 258 164.2 245 187.7 L 217 238.1 Q 204 261.5 178 261.5 L 122 261.5 Q 96 261.5 83 238.1 L 55 187.7 Q 42 164.2 55 140.8 L 83 90.4 Q 96 67 122 67 L 178 67 Q 204 67 217 90.4 Z'),
+          _Layer('eyes', ''),
+          _Layer('mouth', 'M 130 176 L 170 176 C 170 195.9 130 195.9 130 176 Z'),
+          _Layer('c2', 'E 38 70 7 7', prop: true),
+          _Layer('c3', 'M 246.7 49.5 L 265.8 60.5 C 267.5 61.5 269.6 60.9 270.6 59.2 C 271.5 57.6 271 55.4 269.3 54.5 L 250.2 43.5 C 248.5 42.5 246.4 43.1 245.4 44.8 C 244.5 46.4 245 48.6 246.7 49.5 Z', prop: true),
+          _Layer('c2', 'M 274.6 120.3 L 279.1 138.1 L 261.8 133.5 Z', prop: true),
+          _Layer('c3', 'M 25.4 158.5 L 39.1 146.9 C 40.6 145.7 40.8 143.4 39.6 142 C 38.3 140.5 36.1 140.3 34.6 141.5 L 20.9 153.1 C 19.4 154.3 19.2 156.6 20.4 158 C 21.7 159.5 23.9 159.7 25.4 158.5 Z', prop: true),
+        ],
+      ),
+      Pose.mikir: _PoseData(
+        eyes: _Eyes('open', -0.625, -0.781),
+        tilt: -6.0,
+        layers: [
+          _Layer('body', 'M 245 145.5 Q 258 168 245 190.5 L 217 239 Q 204 261.5 178 261.5 L 122 261.5 Q 96 261.5 83 239 L 55 190.5 Q 42 168 55 145.5 L 83 97 Q 96 74.5 122 74.5 L 178 74.5 Q 204 74.5 217 97 Z'),
+          _Layer('eyes', ''),
+          _Layer('mouth', 'M 152 184 L 168 180', stroke: 6.0),
+          _Layer('mark', 'M 241 44 C 241 28 264 26 264 42 C 264 52 252 52 252 63', stroke: 7.0, prop: true),
+          _Layer('mark', 'E 252 76 5 5', prop: true),
+        ],
+      ),
+      Pose.panik: _PoseData(
+        eyes: _Eyes('wide', 0.0, 0.0),
+        tilt: 0.0,
+        layers: [
+          _Layer('body', 'M 245 149 Q 258 170.8 245 192.7 L 217 239.7 Q 204 261.5 178 261.5 L 122 261.5 Q 96 261.5 83 239.7 L 55 192.7 Q 42 170.8 55 149 L 83 101.9 Q 96 80.1 122 80.1 L 178 80.1 Q 204 80.1 217 101.9 Z'),
+          _Layer('eyes', ''),
+          _Layer('mouth', 'M 133 190 Q 135.8 186 138.7 190 Q 141.5 194 144.3 190 Q 147.2 186 150 190 Q 152.8 194 155.7 190 Q 158.5 186 161.3 190 Q 164.2 194 167 190', stroke: 6.0),
+          _Layer('drop', 'M 246 56.4 C 250.4 66.3 257 72.9 257 79 C 257 85.5 252.1 89.4 246 89.4 C 239.9 89.4 235 85.5 235 79 C 235 72.9 241.6 66.3 246 56.4 Z', prop: true),
+        ],
+      ),
+      Pose.tidur: _PoseData(
+        eyes: _Eyes('closed', 0.0, 0.0),
+        tilt: 0.0,
+        layers: [
+          _Layer('body', 'M 245 150.1 Q 258 171.8 245 193.4 L 217 239.9 Q 204 261.5 178 261.5 L 122 261.5 Q 96 261.5 83 239.9 L 55 193.4 Q 42 171.8 55 150.1 L 83 103.6 Q 96 82 122 82 L 178 82 Q 204 82 217 103.6 Z'),
+          _Layer('eyes', ''),
+          _Layer('mouth', 'E 150 186 6 7'),
+          _Layer('mark', 'M 226 58 L 242 58 L 226 74 L 242 74', stroke: 5.0, prop: true),
+          _Layer('mark', 'M 251 21 L 273 21 L 251 43 L 273 43', stroke: 6.0, prop: true),
+        ],
+      ),
+      Pose.juara: _PoseData(
+        eyes: _Eyes('happy', 0.0, 0.0),
+        tilt: 0.0,
+        layers: [
+          _Layer('body', 'M 245 140.8 Q 258 164.2 245 187.7 L 217 238.1 Q 204 261.5 178 261.5 L 122 261.5 Q 96 261.5 83 238.1 L 55 187.7 Q 42 164.2 55 140.8 L 83 90.4 Q 96 67 122 67 L 178 67 Q 204 67 217 90.4 Z'),
+          _Layer('eyes', ''),
+          _Layer('mouth', 'M 130 176 L 170 176 C 170 195.9 130 195.9 130 176 Z'),
+          _Layer('c3', 'M 115.3 73.1 L 119.7 42.4 L 134.8 60.7 L 157 28.5 L 169.4 65.6 L 189 52.2 L 184.7 82.9 Z'),
+          _Layer('c3', 'E 36 76 7 7', prop: true),
+          _Layer('c2', 'M 254.2 64.5 L 273.3 53.5 C 275 52.6 275.5 50.4 274.6 48.8 C 273.6 47.1 271.5 46.5 269.8 47.5 L 250.7 58.5 C 249 59.4 248.5 61.6 249.4 63.2 C 250.4 64.9 252.5 65.5 254.2 64.5 Z', prop: true),
+          _Layer('c3', 'M 270.3 130.2 L 281.9 144.3 L 264.2 147.5 Z', prop: true),
+          _Layer('c2', 'M 20.9 152.9 L 34.6 164.5 C 36.1 165.7 38.3 165.5 39.6 164 C 40.8 162.6 40.6 160.3 39.1 159.1 L 25.4 147.5 C 23.9 146.3 21.7 146.5 20.4 148 C 19.2 149.4 19.4 151.7 20.9 152.9 Z', prop: true),
+        ],
+      ),
+      Pose.baca: _PoseData(
+        eyes: _Eyes('lid', 0.0, 1.0),
+        tilt: 0.0,
+        layers: [
+          _Layer('body', 'M 245 145.5 Q 258 168 245 190.5 L 217 239 Q 204 261.5 178 261.5 L 122 261.5 Q 96 261.5 83 239 L 55 190.5 Q 42 168 55 145.5 L 83 97 Q 96 74.5 122 74.5 L 178 74.5 Q 204 74.5 217 97 Z'),
+          _Layer('eyes', ''),
+          _Layer('paper', 'M 104 190 Q 127 180 150 190 Q 173 180 196 190 L 196 244 Q 173 234 150 244 Q 127 234 104 244 Z'),
+          _Layer('paperLine', 'M 114 206 Q 126 202 140 206 M 160 206 Q 174 202 186 206 M 114 218 Q 126 214 140 218 M 160 218 Q 174 214 186 218 M 114 230 Q 126 226 140 230 M 160 230 Q 174 226 186 230 M 150 194 L 150 240', stroke: 4.0),
+        ],
+      ),
+    },
+  ),
+  Cast.koko: _CastData(
+    name: 'Koko',
+    eyeMode: 'sclera',
+    eyeSpots: [_EyeSpot(129.0, 130.0, 21.0), _EyeSpot(171.0, 130.0, 21.0)],
+    pupilRatio: 0.46,
+    lidCut: 0.12,
+    arcHalf: 0.8,
+    arcLift: 0.5,
+    arcStroke: 6.5,
+    variants: {
+      'terang': {
+        'body': 0xFFFF7B67,
+        'c1': 0xFFD2FC59,
+        'c2': 0xFFFF7B67,
+        'c3': 0xFF3760F9,
+        'drop': 0xFF3760F9,
+        'eyeStroke': 0xFF17161B,
+        'eyeWhite': 0xFFFFFFFF,
+        'mark': 0xFF17161B,
+        'mouth': 0xFF17161B,
+        'paper': 0xFFFFFFFF,
+        'paperLine': 0xFFB9B7F7,
+        'pupil': 0xFF17161B,
+        'trophy': 0xFFD2FC59,
+        'trophyMark': 0xFF17161B,
+      },
+      'gelap': {
+        'body': 0xFFFF7B67,
+        'c1': 0xFFD2FC59,
+        'c2': 0xFFFF7B67,
+        'c3': 0xFFDAD9FB,
+        'drop': 0xFF8FA6FF,
+        'eyeStroke': 0xFF17161B,
+        'eyeWhite': 0xFFFFFFFF,
+        'mark': 0xFFDAD9FB,
+        'mouth': 0xFF17161B,
+        'paper': 0xFFFFFFFF,
+        'paperLine': 0xFFB9B7F7,
+        'pupil': 0xFF17161B,
+        'trophy': 0xFFD2FC59,
+        'trophyMark': 0xFF17161B,
+      },
+    },
+    poses: {
+      Pose.normal: _PoseData(
+        eyes: _Eyes('open', 0.848, 0.53),
+        tilt: 0.0,
+        layers: [
+          _Layer('body', 'M 120 66 L 180 66 C 202.1 66 220 83.9 220 106 L 220 222 C 220 244.1 202.1 262 180 262 L 120 262 C 97.9 262 80 244.1 80 222 L 80 106 C 80 83.9 97.9 66 120 66 Z'),
+          _Layer('eyes', ''),
+          _Layer('mouth', 'M 140 174 Q 150 182 160 174', stroke: 6.0),
+        ],
+      ),
+      Pose.halo: _PoseData(
+        eyes: _Eyes('open', 0.0, 0.0),
+        tilt: -7.0,
+        layers: [
+          _Layer('body', 'M 120 66 L 180 66 C 202.1 66 220 83.9 220 106 L 220 222 C 220 244.1 202.1 262 180 262 L 120 262 C 97.9 262 80 244.1 80 222 L 80 106 C 80 83.9 97.9 66 120 66 Z'),
+          _Layer('eyes', ''),
+          _Layer('mouth', 'M 137 170 L 163 170 C 163 184.6 137 184.6 137 170 Z'),
+          _Layer('mark', 'M 250.1 54.7 C 255.6 56.7 258.8 62.3 257.8 68.1 M 254.2 43.4 C 265.2 47.4 271.7 58.7 269.6 70.2', stroke: 6.0, prop: true),
+        ],
+      ),
+      Pose.senang: _PoseData(
+        eyes: _Eyes('happy', 0.0, 0.0),
+        tilt: 0.0,
+        layers: [
+          _Layer('body', 'M 120 58.2 L 180 58.2 C 202.1 58.2 220 76.8 220 99.8 L 220 220.4 C 220 243.4 202.1 262 180 262 L 120 262 C 97.9 262 80 243.4 80 220.4 L 80 99.8 C 80 76.8 97.9 58.2 120 58.2 Z'),
+          _Layer('eyes', ''),
+          _Layer('mouth', 'M 131 168 L 169 168 C 169 186.6 131 186.6 131 168 Z'),
+          _Layer('c1', 'E 52 54 7 7', prop: true),
+          _Layer('c3', 'M 236.7 43.5 L 255.8 54.5 C 257.5 55.5 259.6 54.9 260.6 53.2 C 261.5 51.6 261 49.4 259.3 48.5 L 240.2 37.5 C 238.5 36.5 236.4 37.1 235.4 38.8 C 234.5 40.4 235 42.6 236.7 43.5 Z', prop: true),
+          _Layer('c1', 'M 270.6 150.3 L 275.1 168.1 L 257.8 163.5 Z', prop: true),
+          _Layer('c3', 'M 25.4 168.5 L 39.1 156.9 C 40.6 155.7 40.8 153.4 39.6 152 C 38.3 150.5 36.1 150.3 34.6 151.5 L 20.9 163.1 C 19.4 164.3 19.2 166.6 20.4 168 C 21.7 169.5 23.9 169.7 25.4 168.5 Z', prop: true),
+        ],
+      ),
+      Pose.mikir: _PoseData(
+        eyes: _Eyes('open', -0.573, -0.819),
+        tilt: -5.0,
+        layers: [
+          _Layer('body', 'M 120 66 L 180 66 C 202.1 66 220 83.9 220 106 L 220 222 C 220 244.1 202.1 262 180 262 L 120 262 C 97.9 262 80 244.1 80 222 L 80 106 C 80 83.9 97.9 66 120 66 Z'),
+          _Layer('eyes', ''),
+          _Layer('mouth', 'M 144 180 L 160 176', stroke: 6.0),
+          _Layer('mark', 'M 245 48 C 245 32 268 30 268 46 C 268 56 256 56 256 67', stroke: 7.0, prop: true),
+          _Layer('mark', 'E 256 80 5 5', prop: true),
+        ],
+      ),
+      Pose.panik: _PoseData(
+        eyes: _Eyes('wide', 0.0, 0.0),
+        tilt: 0.0,
+        layers: [
+          _Layer('body', 'M 120 69.9 L 180 69.9 C 202.1 69.9 220 87.5 220 109.1 L 220 222.8 C 220 244.5 202.1 262 180 262 L 120 262 C 97.9 262 80 244.5 80 222.8 L 80 109.1 C 80 87.5 97.9 69.9 120 69.9 Z'),
+          _Layer('eyes', ''),
+          _Layer('mouth', 'E 150 182 9 11'),
+          _Layer('drop', 'M 248 40.4 C 252.4 50.3 259 56.9 259 63 C 259 69.5 254.1 73.4 248 73.4 C 241.9 73.4 237 69.5 237 63 C 237 56.9 243.6 50.3 248 40.4 Z', prop: true),
+        ],
+      ),
+      Pose.tidur: _PoseData(
+        eyes: _Eyes('closed', 0.0, 0.0),
+        tilt: 0.0,
+        layers: [
+          _Layer('body', 'M 120 71.9 L 180 71.9 C 202.1 71.9 220 89.3 220 110.7 L 220 223.2 C 220 244.6 202.1 262 180 262 L 120 262 C 97.9 262 80 244.6 80 223.2 L 80 110.7 C 80 89.3 97.9 71.9 120 71.9 Z'),
+          _Layer('eyes', ''),
+          _Layer('mouth', 'E 150 178 5 6'),
+          _Layer('mark', 'M 232 52 L 248 52 L 232 68 L 248 68', stroke: 5.0, prop: true),
+          _Layer('mark', 'M 256 20 L 276 20 L 256 40 L 276 40', stroke: 6.0, prop: true),
+        ],
+      ),
+      Pose.juara: _PoseData(
+        eyes: _Eyes('happy', 0.0, 0.0),
+        tilt: 0.0,
+        layers: [
+          _Layer('body', 'M 120 58.2 L 180 58.2 C 202.1 58.2 220 76.8 220 99.8 L 220 220.4 C 220 243.4 202.1 262 180 262 L 120 262 C 97.9 262 80 243.4 80 220.4 L 80 99.8 C 80 76.8 97.9 58.2 120 58.2 Z'),
+          _Layer('trophy', 'M 114.4 71 L 109.9 39.1 L 130 53.1 L 142.8 14.5 L 165.7 48 L 181.2 29.1 L 185.6 61 Z'),
+          _Layer('eyes', ''),
+          _Layer('mouth', 'M 131 168 L 169 168 C 169 186.6 131 186.6 131 168 Z'),
+          _Layer('c3', 'E 46 56 7 7', prop: true),
+          _Layer('c2', 'M 248.2 58.5 L 267.3 47.5 C 269 46.6 269.5 44.4 268.6 42.8 C 267.6 41.1 265.5 40.5 263.8 41.5 L 244.7 52.5 C 243 53.4 242.5 55.6 243.4 57.2 C 244.4 58.9 246.5 59.5 248.2 58.5 Z', prop: true),
+          _Layer('c1', 'M 20.9 156.9 L 34.6 168.5 C 36.1 169.7 38.3 169.5 39.6 168 C 40.8 166.6 40.6 164.3 39.1 163.1 L 25.4 151.5 C 23.9 150.3 21.7 150.5 20.4 152 C 19.2 153.4 19.4 155.7 20.9 156.9 Z', prop: true),
+          _Layer('c3', 'M 268.3 150.2 L 279.9 164.3 L 262.2 167.5 Z', prop: true),
+        ],
+      ),
+      Pose.baca: _PoseData(
+        eyes: _Eyes('lid', 0.0, 1.0),
+        tilt: 0.0,
+        layers: [
+          _Layer('body', 'M 120 66 L 180 66 C 202.1 66 220 83.9 220 106 L 220 222 C 220 244.1 202.1 262 180 262 L 120 262 C 97.9 262 80 244.1 80 222 L 80 106 C 80 83.9 97.9 66 120 66 Z'),
+          _Layer('eyes', ''),
+          _Layer('paper', 'M 104 184 Q 127 174 150 184 Q 173 174 196 184 L 196 238 Q 173 228 150 238 Q 127 228 104 238 Z'),
+          _Layer('paperLine', 'M 114 200 Q 126 196 140 200 M 160 200 Q 174 196 186 200 M 114 212 Q 126 208 140 212 M 160 212 Q 174 208 186 212 M 114 224 Q 126 220 140 224 M 160 224 Q 174 220 186 224 M 150 188 L 150 234', stroke: 4.0),
+        ],
+      ),
+    },
+  ),
 };
 
-const _poseData = <Pose, _PoseData>{
-  Pose.normal: _PoseData(
-    eyes: _Eyes('open', 3.0, 3.0),
-    tilt: 0.0,
-    layers: [
-      _Layer('shadow', 'E 150 274 72 8', alpha: 0.1),
-      _Layer('body', 'M 90 36 C 86 64 70 92 70 126 C 70 172 62 214 92 240 C 110 256 128 262 150 262 C 172 262 190 256 208 240 C 238 214 230 172 230 126 C 230 92 214 64 210 36 C 196 54 176 72 150 72 C 124 72 104 54 90 36 Z'),
-      _Layer('detail', 'E 150 208 47 40'),
-      _Layer('feet', 'E 130 262 14 7 E 170 262 14 7'),
-      _Layer('eyes', ''),
-      _Layer('beak', 'M 139 150 Q 150 145 161 150 Q 156 162 150 170 Q 144 162 139 150 Z'),
-    ],
-  ),
-  Pose.halo: _PoseData(
-    eyes: _Eyes('open', 0.0, 0.0),
-    tilt: 0.0,
-    layers: [
-      _Layer('body', 'M 222 150 C 225.7 118.6 256.4 95.5 284.2 96.5 C 276.6 116.4 257.5 140.2 232 156 Z'),
-      _Layer('shadow', 'E 150 274 72 8', alpha: 0.1),
-      _Layer('body', 'M 90 36 C 86 64 70 92 70 126 C 70 172 62 214 92 240 C 110 256 128 262 150 262 C 172 262 190 256 208 240 C 238 214 230 172 230 126 C 230 92 214 64 210 36 C 196 54 176 72 150 72 C 124 72 104 54 90 36 Z'),
-      _Layer('detail', 'E 150 208 47 40'),
-      _Layer('feet', 'E 130 262 14 7 E 170 262 14 7'),
-      _Layer('eyes', ''),
-      _Layer('beak', 'M 139 150 Q 150 145 161 150 Q 156 162 150 170 Q 144 162 139 150 Z'),
-    ],
-  ),
-  Pose.senang: _PoseData(
-    eyes: _Eyes('happy', 0.0, 0.0),
-    tilt: 0.0,
-    layers: [
-      _Layer('body', 'M 78 150 C 71.1 119.2 38.1 99.4 10.6 103.3 C 20.2 122.3 41.6 143.9 68.7 157 Z'),
-      _Layer('body', 'M 222 150 C 228.9 119.2 261.9 99.4 289.4 103.3 C 279.8 122.3 258.4 143.9 231.3 157 Z'),
-      _Layer('shadow', 'E 150 274 72 8', alpha: 0.1),
-      _Layer('body', 'M 90 36 C 86 64 70 92 70 126 C 70 172 62 214 92 240 C 110 256 128 262 150 262 C 172 262 190 256 208 240 C 238 214 230 172 230 126 C 230 92 214 64 210 36 C 196 54 176 72 150 72 C 124 72 104 54 90 36 Z'),
-      _Layer('detail', 'E 150 208 47 40'),
-      _Layer('feet', 'E 130 262 14 7 E 170 262 14 7'),
-      _Layer('eyes', ''),
-      _Layer('beak', 'M 139 150 Q 150 145 161 150 Q 156 162 150 170 Q 144 162 139 150 Z'),
-      _Layer('lime', 'M 52 48 Q 56.5 59.5 68 64 Q 56.5 68.5 52 80 Q 47.5 68.5 36 64 Q 47.5 59.5 52 48 Z'),
-      _Layer('blue', 'M 254 40 Q 257.4 48.6 266 52 Q 257.4 55.4 254 64 Q 250.6 55.4 242 52 Q 250.6 48.6 254 40 Z'),
-      _Layer('lime', 'M 262 104 Q 264.2 109.8 270 112 Q 264.2 114.2 262 120 Q 259.8 114.2 254 112 Q 259.8 109.8 262 104 Z'),
-    ],
-  ),
-  Pose.mikir: _PoseData(
-    eyes: _Eyes('open', -8.0, -9.0),
-    tilt: -7.0,
-    layers: [
-      _Layer('shadow', 'E 150 274 72 8', alpha: 0.1),
-      _Layer('body', 'M 90 36 C 86 64 70 92 70 126 C 70 172 62 214 92 240 C 110 256 128 262 150 262 C 172 262 190 256 208 240 C 238 214 230 172 230 126 C 230 92 214 64 210 36 C 196 54 176 72 150 72 C 124 72 104 54 90 36 Z'),
-      _Layer('detail', 'E 150 208 47 40'),
-      _Layer('feet', 'E 130 262 14 7 E 170 262 14 7'),
-      _Layer('eyes', ''),
-      _Layer('beak', 'M 139 150 Q 150 145 161 150 Q 156 162 150 170 Q 144 162 139 150 Z'),
-      _Layer('lavender', 'E 246 70 30 22 E 214 100 7 7 E 204 116 4 4'),
-      _Layer('ink', 'E 234 70 4.5 4.5 E 246 70 4.5 4.5 E 258 70 4.5 4.5'),
-    ],
-  ),
-  Pose.panik: _PoseData(
-    eyes: _Eyes('wide', 0.0, 0.0),
-    tilt: 0.0,
-    layers: [
-      _Layer('body', 'M 78 150 C 47.8 140.6 14.2 159.3 3.9 185.1 C 25.1 186.3 54.6 178.5 79.4 161.6 Z'),
-      _Layer('body', 'M 222 150 C 252.2 140.6 285.8 159.3 296.1 185.1 C 274.9 186.3 245.4 178.5 220.6 161.6 Z'),
-      _Layer('shadow', 'E 150 274 72 8', alpha: 0.1),
-      _Layer('body', 'M 90 36 C 86 64 70 92 70 126 C 70 172 62 214 92 240 C 110 256 128 262 150 262 C 172 262 190 256 208 240 C 238 214 230 172 230 126 C 230 92 214 64 210 36 C 196 54 176 72 150 72 C 124 72 104 54 90 36 Z'),
-      _Layer('detail', 'E 150 208 47 40'),
-      _Layer('feet', 'E 130 262 14 7 E 170 262 14 7'),
-      _Layer('eyes', ''),
-      _Layer('beak', 'M 139 150 Q 150 145 161 150 Q 156 162 150 170 Q 144 162 139 150 Z'),
-      _Layer('blue', 'M 232 46.4 C 236.4 56.3 243 62.9 243 69 C 243 75.5 238.1 79.4 232 79.4 C 225.9 79.4 221 75.5 221 69 C 221 62.9 227.6 56.3 232 46.4 Z'),
-    ],
-  ),
-  Pose.tidur: _PoseData(
-    eyes: _Eyes('closed', 0.0, 0.0),
-    tilt: 0.0,
-    layers: [
-      _Layer('shadow', 'E 150 274 72 8', alpha: 0.1),
-      _Layer('body', 'M 90 42.8 C 86 69.9 70 97.1 70 130.1 C 70 174.7 62 215.4 92 240.7 C 110 256.2 128 262 150 262 C 172 262 190 256.2 208 240.7 C 238 215.4 230 174.7 230 130.1 C 230 97.1 214 69.9 210 42.8 C 196 60.2 176 77.7 150 77.7 C 124 77.7 104 60.2 90 42.8 Z'),
-      _Layer('detail', 'E 150 208 47 40'),
-      _Layer('feet', 'E 130 262 14 7 E 170 262 14 7'),
-      _Layer('eyes', ''),
-      _Layer('beak', 'M 139 157 Q 150 152 161 157 Q 156 169 150 177 Q 144 169 139 157 Z'),
-      _Layer('blue', 'M 217 63 L 231 63 L 217 77 L 231 77', stroke: 5.0),
-      _Layer('blue', 'M 242 30 L 262 30 L 242 50 L 262 50', stroke: 6.0),
-    ],
-  ),
-  Pose.juara: _PoseData(
-    eyes: _Eyes('happy', 0.0, 0.0),
-    tilt: 0.0,
-    layers: [
-      _Layer('shadow', 'E 150 274 72 8', alpha: 0.1),
-      _Layer('body', 'M 90 36 C 86 64 70 92 70 126 C 70 172 62 214 92 240 C 110 256 128 262 150 262 C 172 262 190 256 208 240 C 238 214 230 172 230 126 C 230 92 214 64 210 36 C 196 54 176 72 150 72 C 124 72 104 54 90 36 Z'),
-      _Layer('detail', 'E 150 208 47 40'),
-      _Layer('feet', 'E 130 262 14 7 E 170 262 14 7'),
-      _Layer('eyes', ''),
-      _Layer('beak', 'M 139 150 Q 150 145 161 150 Q 156 162 150 170 Q 144 162 139 150 Z'),
-      _Layer('trophy', 'M 118 184 C 98 182 96 206 122 208 M 182 184 C 202 182 204 206 178 208', stroke: 8.0),
-      _Layer('trophy', 'M 116 176 L 184 176 C 184 214 170 228 150 228 C 130 228 116 214 116 176 Z M 143 226 L 157 226 L 160 242 L 140 242 Z M 126 242 Q 126 236 132 236 L 168 236 Q 174 236 174 242 L 174 252 L 126 252 Z'),
-      _Layer('ink', 'M 150 187 Q 153.1 194.9 161 198 Q 153.1 201.1 150 209 Q 146.9 201.1 139 198 Q 146.9 194.9 150 187 Z'),
-      _Layer('body', 'M 80 160 C 70 186 84 214 116 214 C 122 204 116 192 104 188 C 96 178 92 166 80 160 Z'),
-      _Layer('body', 'M 220 160 C 230 186 216 214 184 214 C 178 204 184 192 196 188 C 204 178 208 166 220 160 Z'),
-      _Layer('lime', 'M 50 55 Q 54.2 65.8 65 70 Q 54.2 74.2 50 85 Q 45.8 74.2 35 70 Q 45.8 65.8 50 55 Z'),
-      _Layer('blue', 'M 256 51 Q 259.1 58.9 267 62 Q 259.1 65.1 256 73 Q 252.9 65.1 245 62 Q 252.9 58.9 256 51 Z'),
-    ],
-  ),
-  Pose.baca: _PoseData(
-    eyes: _Eyes('open', 0.0, 10.0),
-    tilt: 0.0,
-    layers: [
-      _Layer('shadow', 'E 150 274 72 8', alpha: 0.1),
-      _Layer('body', 'M 90 36 C 86 64 70 92 70 126 C 70 172 62 214 92 240 C 110 256 128 262 150 262 C 172 262 190 256 208 240 C 238 214 230 172 230 126 C 230 92 214 64 210 36 C 196 54 176 72 150 72 C 124 72 104 54 90 36 Z'),
-      _Layer('detail', 'E 150 208 47 40'),
-      _Layer('feet', 'E 130 262 14 7 E 170 262 14 7'),
-      _Layer('eyes', ''),
-      _Layer('beak', 'M 139 150 Q 150 145 161 150 Q 156 162 150 170 Q 144 162 139 150 Z'),
-      _Layer('white', 'M 104 184 Q 127 174 150 184 Q 173 174 196 184 L 196 238 Q 173 228 150 238 Q 127 228 104 238 Z'),
-      _Layer('lavender', 'M 114 198 Q 126 194 140 198 M 160 198 Q 174 194 186 198 M 114 210 Q 126 206 140 210 M 160 210 Q 174 206 186 210 M 114 222 Q 126 218 140 222 M 160 222 Q 174 218 186 222 M 150 186 L 150 234', stroke: 4.0),
-      _Layer('body', 'M 80 160 C 70 186 84 214 116 214 C 122 204 116 192 104 188 C 96 178 92 166 80 160 Z'),
-      _Layer('body', 'M 220 160 C 230 186 216 214 184 214 C 178 204 184 192 196 188 C 204 178 208 166 220 160 Z'),
-    ],
-  ),
-};
-
-const _eyeMode = 'sclera';
-const _eyeLeft = Offset(116.0, 126.0);
-const _eyeRight = Offset(184.0, 126.0);
-const _eyeRadius = 31.0;
-const _pupilRadius = 14.0;
-const _gazeScale = 1.0;
-const _arcHalf = 17.0;
-const _arcLift = 12.0;
-const _arcStroke = 8.0;
+/// Ukuran anggota samping dan tumpukan kotak dalam MascotGroup (sama dengan pratinjau).
+const _groupSide = 0.8;
+const _groupOverlap = 0.42;
 ```
 
 ### `lib/ui/parts.dart`
@@ -8272,6 +8734,7 @@ class _ShareToCardScreenState extends State<ShareToCardScreen> {
                       return const EmptyState(
                         compact: true,
                         pose: Pose.mikir,
+                        who: Cast.heksa,
                         title: 'Belum ada card aktif',
                         message: 'Buat card lomba dulu dari tombol + di beranda.',
                       );
@@ -8469,6 +8932,7 @@ class TeamsScreen extends StatelessWidget {
               if (teams.isEmpty)
                 const EmptyState(
                   pose: Pose.halo,
+                  group: [(Cast.heksa, Pose.normal), (Cast.semi, Pose.halo), (Cast.koko, Pose.normal)],
                   title: 'Mulai dari tim',
                   message: 'Buat tim lalu bagikan kodenya ke anggota, atau minta kode tim ke ketuamu.',
                 )
@@ -8674,6 +9138,7 @@ class _TeamScreenState extends State<TeamScreen> {
                         if (cards.isEmpty)
                           const EmptyState(
                             pose: Pose.mikir,
+                            who: Cast.semi,
                             title: 'Belum ada card lomba',
                             message: 'Tambahkan lomba yang sedang diincar tim ini lewat tombol di bawah.',
                           )
@@ -8681,6 +9146,7 @@ class _TeamScreenState extends State<TeamScreen> {
                           EmptyState(
                             compact: true,
                             pose: Pose.tidur,
+                            who: Cast.semi,
                             title: 'Kosong',
                             message: _filter == _TeamFilter.arsip ? 'Belum ada card yang diarsipkan.' : 'Belum ada card di sini.',
                           )
@@ -8808,6 +9274,7 @@ class MembersScreen extends StatelessWidget {
       message: 'Kamu tidak bisa melihat card tim ini lagi sampai bergabung kembali.',
       confirm: 'Keluar dari tim',
       pose: Pose.panik,
+      who: Cast.semi,
     );
     if (!ok || !context.mounted) return;
     final done = await runAction(context, () => teamRepo.leaveTeam(teamId));
@@ -9232,7 +9699,8 @@ class _TodayScreenState extends State<TodayScreen> {
     if (!ok || !mounted || !done) return;
     if (openCount == 1) {
       // Tugas terakhir beres: momen puncak dirayakan (Peak-End Rule).
-      await showCelebration(context, title: 'Semua beres!', message: 'Tidak ada tugas terbuka lagi untukmu. Mantap.');
+      await showCelebration(context,
+          title: 'Semua beres!', message: 'Tidak ada tugas terbuka lagi untukmu. Mantap.', who: Cast.heksa);
     } else {
       showMessage(context, 'Tugas selesai', actionLabel: 'Batal', onAction: () => taskRepo.setDone(id, false));
     }
@@ -9282,6 +9750,7 @@ class _TodayScreenState extends State<TodayScreen> {
                         child: EmptyState(
                           compact: true,
                           pose: Pose.senang,
+                          who: Cast.heksa,
                           title: 'Tidak ada tugas terbuka',
                           message: 'Tugas yang ditugaskan ke kamu muncul di sini, dari semua tim.',
                         ),
@@ -9458,7 +9927,7 @@ class _Hero extends StatelessWidget {
           Positioned(
             right: -14,
             bottom: -22,
-            child: Mascot(pose == Pose.normal ? Pose.halo : pose, size: 112, onDark: true),
+            child: Mascot(pose == Pose.normal ? Pose.halo : pose, who: Cast.heksa, size: 112, onDark: true),
           ),
         ]),
       ),
@@ -9656,7 +10125,7 @@ class _RejectedCard extends StatelessWidget {
             padding: const EdgeInsets.fromLTRB(10, 12, 16, 14),
             child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
               Row(children: [
-                const Mascot(Pose.panik, size: 60),
+                const Mascot(Pose.panik, who: Cast.koko, size: 60),
                 const SizedBox(width: 8),
                 Expanded(
                   child: Text(
@@ -9859,6 +10328,7 @@ class _LiveState<T> extends State<Live<T>> {
             child: EmptyState(
               compact: true,
               pose: Pose.panik,
+              who: Cast.koko,
               title: 'Gagal memuat data',
               message: '${snapshot.error}',
             ),
@@ -10002,11 +10472,12 @@ Future<bool> confirmDialog(
   String confirm = 'Ya',
   bool danger = true,
   Pose? pose,
+  Cast who = Cast.semi,
 }) async {
   final result = await showHihuSheet<bool>(
     context,
     builder: (sheetContext) => SheetBody(
-      leading: pose == null ? null : Mascot(pose, size: 96),
+      leading: pose == null ? null : Mascot(pose, who: who, size: 96),
       title: title,
       message: message,
       actions: [
@@ -10176,7 +10647,11 @@ void main() {
     testWidgets('komponen dasar tampil tanpa error ($brightness)', (tester) async {
       await tester.pumpWidget(_app(
         Column(children: [
-          for (final pose in Pose.values) Mascot(pose, size: 80, animate: false),
+          for (final who in Cast.values)
+            for (final pose in Pose.values) Mascot(pose, who: who, size: 80, animate: false),
+          const MascotGroup([(Cast.heksa, Pose.normal), (Cast.semi, Pose.halo), (Cast.koko, Pose.normal)],
+              size: 120, animate: false),
+          const MascotGroup([(Cast.semi, Pose.senang), (Cast.koko, Pose.senang)], size: 120, animate: false),
           const PillButton(label: 'Simpan', onPressed: null),
           PillButton(label: 'Buat card', onPressed: () {}, kind: PillKind.accent, expand: true, icon: Icons.add_rounded),
           Row(children: [PillButton(label: 'Dalam baris', onPressed: () {}, kind: PillKind.soft)]),
@@ -10461,13 +10936,16 @@ def main() -> int:
     ap.add_argument("base")
     ap.add_argument("--judul", default="Update Hihu Lomba")
     ap.add_argument("--keluar", default="update.md")
+    ap.add_argument("--hapus", action="append", default=[],
+                    help="file yang juga dihapus walau tidak ada di git (mis. gambar lama buatan script)")
     a = ap.parse_args()
 
     changes = []
     for line in git("diff", "--name-status", "--no-renames", f"{a.base}..HEAD").splitlines():
         status, path = line.split("\t", 1)
-        if not skip(path):
+        if not skip(path) or (status[0] == "D" and not path.startswith(".github/")):
             changes.append((status[0], path))
+    changes += [("D", path) for path in a.hapus if ("D", path) not in changes]
     if not changes:
         sys.exit("Tidak ada perubahan.")
 
@@ -10512,22 +10990,30 @@ if __name__ == "__main__":
 ### `tool/mascot.py`
 ```python
 #!/usr/bin/env python3
-"""Sumber tunggal maskot dan ikon app Hihu Lomba.
+"""Sumber tunggal trio maskot dan ikon app Hihu Lomba.
 
-GANTI MASKOT: ubah MASKOT_AKTIF di bawah ("hihu", "lumi", "noto", atau "roki"),
-lalu jalankan script ini (workflow "Terapkan update.md" menjalankannya otomatis).
+Trio: Semi (semanggi biru, wajah tim), Heksa (segi enam lime, si kalem pencatat),
+dan Koko (kartu lomba coral, si heboh). Ketiganya dipakai di app; siapa tampil di
+mana diatur di kode UI (lihat docs/desain.md). IKON_APP memilih ikon launcher:
+"semi", "heksa", "koko", atau "trio". Commit perubahan script ini; workflow
+"Terapkan update.md" menjalankannya dan membuat build baru.
 
 Satu spesifikasi bentuk dipakai untuk semua keluaran, jadi gambar di app,
 pratinjau, dan ikon selalu sama:
-  * lib/ui/mascot_data.dart          (dibaca MascotPainter di Flutter)
-  * assets/launcher/res/...          (ikon launcher Android, disalin patch_android.py)
-  * docs/gambar/maskot.png, ikon.png (pratinjau maskot aktif)
-  * docs/gambar/opsi-maskot.png      (perbandingan semua opsi maskot)
+  * lib/ui/mascot_data.dart      (dibaca _MascotPainter di Flutter, ketiga maskot)
+  * assets/launcher/res/...      (ikon launcher Android, disalin patch_android.py)
+  * docs/gambar/maskot.png       (semua pose ketiga maskot)
+  * docs/gambar/trio.png         (contoh tampil bersama)
+  * docs/gambar/ikon.png, opsi-ikon.png
 
 Jalankan:  python3 tool/mascot.py   (butuh: pip install cairocffi)
 
-Kanvas maskot 300 x 300, lantai di y = 262. Path hanya memakai perintah
-absolut M, L, C, Q, Z, ditambah E (elips: cx cy rx ry) supaya parser di Dart kecil.
+Gaya: bentuk dasar datar tanpa garis tepi, bayangan, pipi merah, atau kilau.
+Karakter datang dari bentuk badan dan mata (putih besar, pupil menempel di tepi
+sesuai arah pandang, ukuran mata boleh beda).
+
+Kanvas 300 x 300, lantai di y = 262. Path hanya memakai perintah absolut
+M, L, C, Q, Z, ditambah E (elips: cx cy rx ry) supaya parser di Dart kecil.
 """
 from __future__ import annotations
 
@@ -10535,7 +11021,7 @@ import math
 import pathlib
 import sys
 
-MASKOT_AKTIF = "hihu"
+IKON_APP = "semi"
 
 ROOT = pathlib.Path(__file__).resolve().parent.parent
 
@@ -10546,7 +11032,7 @@ LAVENDER = "#DAD9FB"
 LAVENDER_DEEP = "#B9B7F7"
 CORAL = "#FF7B67"
 WHITE = "#FFFFFF"
-GRAY = "#8E8D98"
+PAPER = "#F3F3F7"
 
 POSES = ["normal", "halo", "senang", "mikir", "panik", "tidur", "juara", "baca"]
 POSE_LABELS = {
@@ -10554,11 +11040,13 @@ POSE_LABELS = {
     "panik": "Panik", "tidur": "Tidur", "juara": "Juara", "baca": "Baca",
 }
 
-# Warna aksesori yang sama untuk semua maskot.
-_ACC_LIGHT = {"lime": LIME, "blue": BLUE, "lavender": LAVENDER, "white": WHITE, "ink": INK, "coral": CORAL,
-              "trophy": LIME, "eyeWhite": WHITE, "pupil": INK}
-_ACC_DARK = {"lime": LIME, "blue": "#8FA6FF", "lavender": LAVENDER, "white": WHITE, "ink": INK, "coral": CORAL,
-             "trophy": BLUE, "eyeWhite": WHITE, "pupil": INK}
+# Warna bersama. Badan dan bagian khusus diatur per maskot.
+_ACC_LIGHT = {"eyeWhite": WHITE, "pupil": INK, "eyeStroke": INK, "mouth": INK, "mark": INK, "drop": BLUE,
+              "c1": LIME, "c2": CORAL, "c3": BLUE, "trophy": LIME, "trophyMark": INK,
+              "paper": WHITE, "paperLine": LAVENDER_DEEP}
+_ACC_DARK = {"eyeWhite": WHITE, "pupil": INK, "eyeStroke": INK, "mouth": INK, "mark": LAVENDER, "drop": "#8FA6FF",
+             "c1": LIME, "c2": CORAL, "c3": LAVENDER, "trophy": LIME, "trophyMark": INK,
+             "paper": WHITE, "paperLine": LAVENDER_DEEP}
 
 
 # ---------------------------------------------------------------------------
@@ -10603,6 +11091,12 @@ class P:
         self.cmds.append(("E", x, y, rx * abs(self.sx), ry * abs(self.sy)))
         return self
 
+    def poly(self, pts, close=True):
+        self.M(*pts[0])
+        for p in pts[1:]:
+            self.L(*p)
+        return self.Z() if close else self
+
     def d(self) -> str:
         out = []
         for c in self.cmds:
@@ -10612,16 +11106,33 @@ class P:
 
 
 class Layer:
-    def __init__(self, role: str, path: P | None = None, stroke: float = 0.0, alpha: float = 1.0):
-        self.role, self.path, self.stroke, self.alpha = role, path or P(), stroke, alpha
+    """prop=True menandai hiasan (konfeti, tanda tanya, zz, tetes keringat). Saat tampil
+    bersama (duo/trio), hiasan hanya digambar pada maskot paling depan supaya tidak ramai."""
+
+    def __init__(self, role: str, path: P | None = None, stroke: float = 0.0, alpha: float = 1.0, prop=False):
+        self.role, self.path, self.stroke, self.alpha, self.prop = role, path or P(), stroke, alpha, prop
+
+
+def deco(role: str, path: P, stroke: float = 0.0) -> Layer:
+    return Layer(role, path, stroke=stroke, prop=True)
 
 
 EYES = Layer("eyes")  # penanda: mata digambar di posisi ini
 
 
+def look(dx, dy):
+    """Arah pandang sebagai vektor satuan (0, 0 = lurus ke depan)."""
+    n = math.hypot(dx, dy)
+    return (0.0, 0.0) if n == 0 else (round(dx / n, 3), round(dy / n, 3))
+
+
 class Pose:
-    def __init__(self, name, layers, eyes, tilt=0.0):
-        self.name, self.layers, self.eyes, self.tilt = name, layers, eyes, tilt
+    """eyes = (gaya, arah x, arah y). Gaya: open, lid, wide, happy, closed, none."""
+
+    def __init__(self, name, layers, eyes=("open", 0.0, 0.0), tilt=0.0):
+        style, dx, dy = eyes
+        self.name, self.layers, self.tilt = name, layers, tilt
+        self.eyes = (style, *look(dx, dy))
         self.label = POSE_LABELS.get(name, name)
 
 
@@ -10629,62 +11140,8 @@ class Pose:
 # Bentuk bersama
 # ---------------------------------------------------------------------------
 
-def sparkle(cx, cy, r) -> P:
-    k = r * 0.28
-    return (P().M(cx, cy - r).Q(cx + k, cy - k, cx + r, cy).Q(cx + k, cy + k, cx, cy + r)
-            .Q(cx - k, cy + k, cx - r, cy).Q(cx - k, cy - k, cx, cy - r).Z())
-
-
-def zz(cx, cy, s) -> P:
-    return P().M(cx - s, cy - s).L(cx + s, cy - s).L(cx - s, cy + s).L(cx + s, cy + s)
-
-
-def drop(cx, cy, s) -> P:
-    return P().M(cx, cy - s * 1.6).C(cx + s * 0.4, cy - s * 0.7, cx + s, cy - s * 0.1, cx + s, cy + s * 0.45) \
-        .C(cx + s, cy + s * 1.05, cx + s * 0.55, cy + s * 1.4, cx, cy + s * 1.4) \
-        .C(cx - s * 0.55, cy + s * 1.4, cx - s, cy + s * 1.05, cx - s, cy + s * 0.45) \
-        .C(cx - s, cy - s * 0.1, cx - s * 0.4, cy - s * 0.7, cx, cy - s * 1.6).Z()
-
-
-def trophy() -> P:
-    p = P()
-    p.M(116, 176).L(184, 176).C(184, 214, 170, 228, 150, 228).C(130, 228, 116, 214, 116, 176).Z()
-    p.M(143, 226).L(157, 226).L(160, 242).L(140, 242).Z()
-    p.M(126, 242).Q(126, 236, 132, 236).L(168, 236).Q(174, 236, 174, 242).L(174, 252).L(126, 252).Z()
-    return p
-
-
-def trophy_handles() -> P:
-    return P().M(118, 184).C(98, 182, 96, 206, 122, 208).M(182, 184).C(202, 182, 204, 206, 178, 208)
-
-
-def book() -> P:
-    return P().M(104, 184).Q(127, 174, 150, 184).Q(173, 174, 196, 184).L(196, 238) \
-        .Q(173, 228, 150, 238).Q(127, 228, 104, 238).Z()
-
-
-def book_lines() -> P:
-    p = P()
-    for y in (198, 210, 222):
-        p.M(114, y).Q(126, y - 4, 140, y)
-        p.M(160, y).Q(174, y - 4, 186, y)
-    return p.M(150, 186).L(150, 234)
-
-
-def bubble(cx=246, cy=70) -> P:
-    return P().E(cx, cy, 30, 22).E(cx - 32, cy + 30, 7, 7).E(cx - 42, cy + 46, 4, 4)
-
-
-def bubble_dots(cx=246, cy=70) -> P:
-    return P().E(cx - 12, cy, 4.5, 4.5).E(cx, cy, 4.5, 4.5).E(cx + 12, cy, 4.5, 4.5)
-
-
-def shadow(cx=150, cy=274, rx=72) -> P:
-    return P().E(cx, cy, rx, 8)
-
-
-def capsule(x1, y1, x2, y2, w) -> P:
-    """Lengan berujung bulat dari (x1, y1) ke (x2, y2)."""
+def capsule(x1, y1, x2, y2, w, **tf) -> P:
+    """Batang berujung bulat dari (x1, y1) ke (x2, y2)."""
     r = w / 2
     dx, dy = x2 - x1, y2 - y1
     length = math.hypot(dx, dy) or 1
@@ -10697,7 +11154,7 @@ def capsule(x1, y1, x2, y2, w) -> P:
     d = (x1 - nx * r, y1 - ny * r)
     t2 = (x2 + ux * r, y2 + uy * r)
     t1 = (x1 - ux * r, y1 - uy * r)
-    p = P().M(*a).L(*b)
+    p = P(**tf).M(*a).L(*b)
     p.C(b[0] + ux * k, b[1] + uy * k, t2[0] + nx * k, t2[1] + ny * k, *t2)
     p.C(t2[0] - nx * k, t2[1] - ny * k, c[0] + ux * k, c[1] + uy * k, *c)
     p.L(*d)
@@ -10706,8 +11163,148 @@ def capsule(x1, y1, x2, y2, w) -> P:
     return p.Z()
 
 
+def rrect(x0, y0, x1, y1, r, p: P | None = None, top=True, bottom=True) -> P:
+    p = p or P()
+    k = 0.5523
+    rt = r if top else 0.0
+    rb = r if bottom else 0.0
+    p.M(x0 + rt, y0).L(x1 - rt, y0)
+    if rt:
+        p.C(x1 - rt + rt * k, y0, x1, y0 + rt - rt * k, x1, y0 + rt)
+    p.L(x1, y1 - rb)
+    if rb:
+        p.C(x1, y1 - rb + rb * k, x1 - rb + rb * k, y1, x1 - rb, y1)
+    p.L(x0 + rb, y1)
+    if rb:
+        p.C(x0 + rb - rb * k, y1, x0, y1 - rb + rb * k, x0, y1 - rb)
+    p.L(x0, y0 + rt)
+    if rt:
+        p.C(x0, y0 + rt - rt * k, x0 + rt - rt * k, y0, x0 + rt, y0)
+    return p.Z()
+
+
+def arc(cx, cy, r, a0, a1, p: P | None = None) -> P:
+    """Busur lingkaran (derajat, searah jarum jam di layar) sebagai kurva kubik."""
+    p = p or P()
+    steps = max(1, math.ceil(abs(a1 - a0) / 90))
+    da = (a1 - a0) / steps
+    a = math.radians(a0)
+    p.M(cx + r * math.cos(a), cy + r * math.sin(a))
+    for i in range(steps):
+        s, e = math.radians(a0 + da * i), math.radians(a0 + da * (i + 1))
+        k = 4 / 3 * math.tan((e - s) / 4) * r
+        p.C(cx + r * math.cos(s) - k * math.sin(s), cy + r * math.sin(s) + k * math.cos(s),
+            cx + r * math.cos(e) + k * math.sin(e), cy + r * math.sin(e) - k * math.cos(e),
+            cx + r * math.cos(e), cy + r * math.sin(e))
+    return p
+
+
 def smile(cx, cy, w, depth) -> P:
     return P().M(cx - w, cy).Q(cx, cy + depth, cx + w, cy)
+
+
+def open_mouth(cx, cy, w, h) -> P:
+    """Mulut terbuka berbentuk D (atas datar)."""
+    return P().M(cx - w, cy).L(cx + w, cy).C(cx + w, cy + h * 1.33, cx - w, cy + h * 1.33, cx - w, cy).Z()
+
+
+def wobble(cx, cy, w, amp=4.0, waves=3) -> P:
+    p = P().M(cx - w, cy)
+    seg = 2 * w / (waves * 2)
+    x = cx - w
+    for i in range(waves * 2):
+        p.Q(x + seg / 2, cy + (amp if i % 2 else -amp), x + seg, cy)
+        x += seg
+    return p
+
+
+def qmark(x, y, s=1.0) -> tuple[P, P]:
+    hook = (P().M(x - 11 * s, y - 6 * s).C(x - 11 * s, y - 22 * s, x + 12 * s, y - 24 * s, x + 12 * s, y - 8 * s)
+            .C(x + 12 * s, y + 2 * s, x, y + 2 * s, x, y + 13 * s))
+    return hook, P().E(x, y + 26 * s, 5 * s, 5 * s)
+
+
+def zz(cx, cy, s) -> P:
+    return P().M(cx - s, cy - s).L(cx + s, cy - s).L(cx - s, cy + s).L(cx + s, cy + s)
+
+
+def drop(cx, cy, s) -> P:
+    return (P().M(cx, cy - s * 1.6).C(cx + s * 0.4, cy - s * 0.7, cx + s, cy - s * 0.1, cx + s, cy + s * 0.45)
+            .C(cx + s, cy + s * 1.05, cx + s * 0.55, cy + s * 1.4, cx, cy + s * 1.4)
+            .C(cx - s * 0.55, cy + s * 1.4, cx - s, cy + s * 1.05, cx - s, cy + s * 0.45)
+            .C(cx - s, cy - s * 0.1, cx - s * 0.4, cy - s * 0.7, cx, cy - s * 1.6).Z())
+
+
+def spiral(cx, cy, r, turns=2.25) -> P:
+    p = P()
+    n = int(turns * 24)
+    for i in range(n + 1):
+        t = i / n
+        a = t * turns * 2 * math.pi - math.pi / 2
+        rr = 2 + (r - 2) * t
+        x, y = cx + rr * math.cos(a), cy + rr * math.sin(a)
+        p.M(x, y) if i == 0 else p.L(x, y)
+    return p
+
+
+def waves(x, y) -> P:
+    """Dua busur kecil: tanda gerak melambai."""
+    p = arc(x, y, 12, -70, 10)
+    return arc(x, y, 24, -70, 10, p)
+
+
+def crown(cx, base, w, h, rot=0.0) -> P:
+    return P(rot=rot, pivot=(cx, base)).poly([(cx - w / 2, base), (cx - w / 2, base - h * 0.62), (cx - w / 4, base - h * 0.3), (cx, base - h),
+                     (cx + w / 4, base - h * 0.3), (cx + w / 2, base - h * 0.62), (cx + w / 2, base)])
+
+
+def confetti(spots) -> list[Layer]:
+    """spots: (jenis, peran warna, x, y, ukuran, sudut). jenis: dot, dash, tri."""
+    out = []
+    for kind, role, x, y, s, ang in spots:
+        if kind == "dot":
+            out.append(deco(role, P().E(x, y, s, s)))
+        elif kind == "dash":
+            a = math.radians(ang)
+            dx, dy = math.cos(a) * s, math.sin(a) * s
+            out.append(deco(role, capsule(x - dx, y - dy, x + dx, y + dy, 7)))
+        else:
+            out.append(deco(role, P(rot=ang, pivot=(x, y)).poly([(x, y - s), (x + s * 0.9, y + s * 0.6),
+                                                                  (x - s * 0.9, y + s * 0.6)])))
+    return out
+
+
+def trophy(cx, top, s=1.0) -> list[Layer]:
+    """Piala lime dengan bintang tinta; lebar sekitar 92 x s."""
+    def t(x, y):
+        return cx + (x - 150) * s, top + (y - 176) * s
+    cup = P()
+    cup.M(*t(116, 176)).L(*t(184, 176)).C(*t(184, 214), *t(170, 228), *t(150, 228)) \
+        .C(*t(130, 228), *t(116, 214), *t(116, 176)).Z()
+    cup.M(*t(143, 226)).L(*t(157, 226)).L(*t(160, 242)).L(*t(140, 242)).Z()
+    cup.M(*t(126, 242)).L(*t(174, 242)).L(*t(174, 254)).L(*t(126, 254)).Z()
+    handles = P().M(*t(118, 184)).C(*t(98, 182), *t(96, 206), *t(122, 208)) \
+        .M(*t(182, 184)).C(*t(202, 182), *t(204, 206), *t(178, 208))
+    star = P()
+    pts = []
+    for i in range(10):
+        a = -math.pi / 2 + i * math.pi / 5
+        rr = 11 if i % 2 == 0 else 5
+        pts.append(t(150 + rr * math.cos(a), 199 + rr * math.sin(a)))
+    star.poly(pts)
+    return [Layer("trophy", handles, stroke=8 * s), Layer("trophy", cup), Layer("trophyMark", star)]
+
+
+def book(cx, top) -> list[Layer]:
+    ox, oy = cx - 150, top - 184
+    b = P(ox=ox, oy=oy).M(104, 184).Q(127, 174, 150, 184).Q(173, 174, 196, 184).L(196, 238) \
+        .Q(173, 228, 150, 238).Q(127, 228, 104, 238).Z()
+    lines = P(ox=ox, oy=oy)
+    for y in (200, 212, 224):
+        lines.M(114, y).Q(126, y - 4, 140, y)
+        lines.M(160, y).Q(174, y - 4, 186, y)
+    lines.M(150, 188).L(150, 234)
+    return [Layer("paper", b), Layer("paperLine", lines, stroke=4)]
 
 
 # ---------------------------------------------------------------------------
@@ -10718,13 +11315,14 @@ class Species:
     key = ""
     name = ""
     concept = ""
-    eye_mode = "dot"          # "sclera" (mata putih besar) atau "dot" (mata titik)
-    eyes = ((124.0, 124.0), (176.0, 124.0))
-    eye_r = 12.0
-    pupil_r = 12.0
-    arc = (12.0, 9.0, 6.0)    # lebar setengah, tinggi, tebal garis mata senang/tidur
-    gaze_scale = 0.45         # mata titik bergeser lebih sedikit daripada pupil
+    eye_mode = "sclera"       # "sclera" (mata putih + pupil) atau "dot" (mata titik tinta)
+    eye_spots = ((127.0, 146.0, 22.0), (173.0, 146.0, 22.0))  # x, y, jari-jari
+    pupil_ratio = 0.5         # jari-jari pupil terhadap mata
+    lid_cut = 0.12            # gaya "lid": bagian atas mata terpotong datar di y - r x lid_cut
+    arc = (0.78, 0.5, 7.0)    # mata senang/tidur: lebar setengah dan tinggi (x jari-jari), tebal garis
     icon_bg = LIME
+    icon_tf = (-40.0, 70.0, 1.25)
+    icon_look = (0.7, -0.7)
     light: dict = {}
     dark: dict = {}
 
@@ -10737,267 +11335,202 @@ class Species:
         raise NotImplementedError
 
     def icon_layers(self) -> list:
-        """Bagian badan untuk ikon app (tanpa lengan dan aksesori)."""
         raise NotImplementedError
 
 
-class Hihu(Species):
-    key = "hihu"
-    name = "Hihu"
-    concept = "Burung hantu tinta. Tenang, rajin, dari bunyi hu-hu"
-    eye_mode = "sclera"
-    eyes = ((116.0, 126.0), (184.0, 126.0))
-    eye_r = 31.0
-    pupil_r = 14.0
-    arc = (17.0, 12.0, 8.0)
-    gaze_scale = 1.0
+class Semi(Species):
+    """Semanggi: empat lingkaran yang menyatu. Tanpa tangan dan kaki."""
+    key = "semi"
+    name = "Semi"
+    concept = "Semanggi biru, wajah tim: empat lingkaran menyatu. Ramah, mata beda ukuran, suka melirik"
+    eye_spots = ((121.0, 152.0, 25.0), (172.0, 146.0, 30.0))
+    pupil_ratio = 0.48
+    arc = (0.72, 0.5, 8.0)
     icon_bg = LIME
-    light = {"shadow": INK, "body": INK, "detail": LAVENDER, "beak": LIME, "feet": LIME, "eyeStroke": WHITE}
-    dark = {"shadow": "#000000", "body": LIME, "detail": LAVENDER, "beak": BLUE, "feet": WHITE, "eyeStroke": INK}
+    icon_tf = (-44.0, -40.0, 1.42)
+    light = {"body": BLUE}
+    dark = {"body": "#4A6DFF"}
+    LOBES = ((104.0, 118.0), (196.0, 118.0), (104.0, 208.0), (196.0, 208.0))
+    R = 52.0
 
-    @staticmethod
-    def body(squash=1.0) -> P:
+    def body(self, squash=1.0) -> list[Layer]:
         p = P(sy=squash, pivot=(150, 262))
-        return (p.M(90, 36).C(86, 64, 70, 92, 70, 126).C(70, 172, 62, 214, 92, 240)
-                .C(110, 256, 128, 262, 150, 262).C(172, 262, 190, 256, 208, 240)
-                .C(238, 214, 230, 172, 230, 126).C(230, 92, 214, 64, 210, 36)
-                .C(196, 54, 176, 72, 150, 72).C(124, 72, 104, 54, 90, 36).Z())
-
-    @staticmethod
-    def beak(dy=0.0) -> P:
-        return P(oy=dy).M(139, 150).Q(150, 145, 161, 150).Q(156, 162, 150, 170).Q(144, 162, 139, 150).Z()
-
-    @staticmethod
-    def wing(side, angle) -> P:
-        if side == "L":
-            return P(rot=angle, pivot=(78, 150)).M(78, 150).C(52, 168, 46, 206, 60, 230).C(74, 214, 86, 186, 88, 156).Z()
-        return P(rot=-angle, pivot=(222, 150)).M(222, 150).C(248, 168, 254, 206, 240, 230).C(226, 214, 214, 186, 212, 156).Z()
-
-    @staticmethod
-    def wing_hand(side) -> P:
-        if side == "L":
-            return P().M(80, 160).C(70, 186, 84, 214, 116, 214).C(122, 204, 116, 192, 104, 188).C(96, 178, 92, 166, 80, 160).Z()
-        return P().M(220, 160).C(230, 186, 216, 214, 184, 214).C(178, 204, 184, 192, 196, 188).C(204, 178, 208, 166, 220, 160).Z()
-
-    def base(self, squash=1.0):
-        return [Layer("shadow", shadow(), alpha=0.10), Layer("body", self.body(squash)),
-                Layer("detail", P().E(150, 208, 47, 40)), Layer("feet", P().E(130, 262, 14, 7).E(170, 262, 14, 7))]
+        for x, y in self.LOBES:
+            p.E(x, y, self.R, self.R)
+        return [Layer("body", p.E(150, 163, 66, 60))]
 
     def icon_layers(self):
-        return [Layer("body", self.body()), Layer("detail", P().E(150, 208, 47, 40)), EYES, Layer("beak", self.beak())]
+        return self.body() + [EYES]
 
     def pose(self, name) -> Pose:
-        b = self.base()
-        beak = Layer("beak", self.beak())
+        b = self.body()
         if name == "normal":
-            return Pose(name, b + [EYES, beak], ("open", 3, 3))
+            return Pose(name, b + [EYES], ("open", 1, -1))
         if name == "halo":
-            return Pose(name, [Layer("body", self.wing("R", 118))] + b + [EYES, beak], ("open", 0, 0))
+            return Pose(name, b + [EYES, Layer("mouth", open_mouth(148, 192, 13, 10)),
+                                   deco("mark", waves(246, 58), stroke=6)], ("open", 0.25, 0.35), tilt=-8)
         if name == "senang":
-            return Pose(name, [Layer("body", self.wing("L", 112)), Layer("body", self.wing("R", 112))] + b +
-                        [EYES, beak, Layer("lime", sparkle(52, 64, 16)), Layer("blue", sparkle(254, 52, 12)),
-                         Layer("lime", sparkle(262, 112, 8))], ("happy", 0, 0))
+            return Pose(name, self.body(1.04) + [EYES, Layer("mouth", open_mouth(147, 194, 21, 15))] + confetti([
+                ("dot", "c1", 40, 70, 7, 0), ("dash", "c2", 258, 46, 11, 30), ("tri", "c1", 270, 120, 10, 15),
+                ("dash", "c3", 30, 140, 9, -40), ("dot", "c2", 64, 30, 5, 0)]), ("happy", 0, 0))
         if name == "mikir":
-            return Pose(name, b + [EYES, beak, Layer("lavender", bubble()), Layer("ink", bubble_dots())],
-                        ("open", -8, -9), tilt=-7)
+            hook, dot = qmark(250, 52)
+            return Pose(name, b + [EYES, Layer("mouth", P().M(152, 200).L(168, 196), stroke=6),
+                                   deco("mark", hook, stroke=7), deco("mark", dot)], ("open", -0.8, -1), tilt=-6)
         if name == "panik":
-            return Pose(name, [Layer("body", self.wing("L", 52)), Layer("body", self.wing("R", 52))] + b +
-                        [EYES, beak, Layer("blue", drop(232, 64, 11))], ("wide", 0, 0))
+            (lx, ly, lr), (rx, ry, rr) = self.eye_spots
+            return Pose(name, b + [Layer("eyeWhite", P().E(lx, ly, lr + 2, lr + 2).E(rx, ry, rr + 2, rr + 2)),
+                                   Layer("pupil", P().E(lx + 3, ly - 2, 6.5, 6.5)),
+                                   Layer("pupil", spiral(rx, ry, rr - 6), stroke=4.5),
+                                   Layer("mouth", wobble(148, 200, 17), stroke=6),
+                                   deco("drop", drop(246, 72, 11))], ("none", 0, 0))
         if name == "tidur":
-            return Pose(name, self.base(0.97) + [EYES, Layer("beak", self.beak(7)),
-                                                 Layer("blue", zz(224, 70, 7), stroke=5),
-                                                 Layer("blue", zz(252, 40, 10), stroke=6)], ("closed", 0, 0))
+            return Pose(name, self.body(0.96) + [EYES, Layer("mouth", P().E(150, 198, 6, 7)),
+                                                 deco("mark", zz(232, 70, 8), stroke=5),
+                                                 deco("mark", zz(260, 36, 11), stroke=6)], ("closed", 0, 0))
         if name == "juara":
-            return Pose(name, b + [EYES, beak, Layer("trophy", trophy_handles(), stroke=8), Layer("trophy", trophy()),
-                                   Layer("ink", sparkle(150, 198, 11)),
-                                   Layer("body", self.wing_hand("L")), Layer("body", self.wing_hand("R")),
-                                   Layer("lime", sparkle(50, 70, 15)), Layer("blue", sparkle(256, 62, 11))],
-                        ("happy", 0, 0))
+            return Pose(name, self.body(1.04) + [Layer("trophy", crown(112, 74, 66, 48, rot=-16)), EYES,
+                                                Layer("mouth", open_mouth(147, 194, 21, 15))] + confetti([
+                ("dot", "c2", 40, 76, 7, 0), ("dash", "c3", 262, 52, 11, -30), ("tri", "c1", 268, 132, 10, -10),
+                ("dash", "c1", 34, 150, 9, 40), ("dot", "c3", 238, 18, 5, 0)]), ("happy", 0, 0))
         if name == "baca":
-            return Pose(name, b + [EYES, beak, Layer("white", book()), Layer("lavender", book_lines(), stroke=4),
-                                   Layer("body", self.wing_hand("L")), Layer("body", self.wing_hand("R"))],
-                        ("open", 0, 10))
+            return Pose(name, b + [EYES] + book(150, 196), ("lid", 0.1, 1))
         raise KeyError(name)
 
 
-class Generic(Species):
-    """Maskot berlengan: pose dibangun dari badan + lengan + mulut + aksesori."""
-    shoulders = ((70.0, 168.0), (230.0, 168.0))
-    arm_len = 52.0
-    arm_w = 14.0
-    mouth = (150.0, 156.0, 12.0)     # tengah x, y, lebar setengah
-    top = 30.0                       # puncak kepala, untuk posisi aksesori
-
-    def body_layers(self, squash=1.0) -> list:
-        raise NotImplementedError
-
-    def arms(self, kind):
-        (lx, ly), (rx, ry) = self.shoulders
-        n = self.arm_len
-        if kind == "down":
-            ends = ((lx - 10, ly + n), (rx + 10, ry + n))
-        elif kind == "wave":
-            ends = ((lx - 10, ly + n), (rx + n * 0.55, ry - n * 0.85))
-        elif kind == "up":
-            ends = ((lx - n * 0.55, ly - n * 0.85), (rx + n * 0.55, ry - n * 0.85))
-        elif kind == "out":
-            ends = ((lx - n, ly - n * 0.2), (rx + n, ry - n * 0.2))
-        else:  # hold: tangan di sisi benda di depan perut
-            ends = ((112, 208), (188, 208))
-        return [Layer("limb", capsule(lx, ly, ends[0][0], ends[0][1], self.arm_w)),
-                Layer("limb", capsule(rx, ry, ends[1][0], ends[1][1], self.arm_w))]
-
-    def mouth_layer(self, kind):
-        x, y, w = self.mouth
-        if kind == "o":
-            return Layer("mouth", P().E(x, y + 3, w * 0.45, w * 0.55))
-        if kind == "flat":
-            return Layer("mouth", P().M(x - w * 0.6, y + 2).L(x + w * 0.6, y + 2), stroke=self.arc[2])
-        if kind == "big":
-            return Layer("mouth", smile(x, y, w * 1.25, w * 1.1), stroke=self.arc[2])
-        return Layer("mouth", smile(x, y, w, w * 0.8), stroke=self.arc[2])
-
-    def icon_layers(self):
-        return self.body_layers() + [EYES, self.mouth_layer("smile")]
-
-    def pose(self, name) -> Pose:
-        t = self.top
-        sh = Layer("shadow", shadow(rx=64), alpha=0.10)
-        if name == "normal":
-            return Pose(name, [sh] + self.arms("down") + self.body_layers() + [EYES, self.mouth_layer("smile")],
-                        ("open", 3, 3))
-        if name == "halo":
-            return Pose(name, [sh] + self.arms("wave") + self.body_layers() + [EYES, self.mouth_layer("big")],
-                        ("open", 0, 0))
-        if name == "senang":
-            return Pose(name, [sh] + self.arms("up") + self.body_layers() +
-                        [EYES, self.mouth_layer("big"), Layer("lime", sparkle(40, t + 34, 16)),
-                         Layer("blue", sparkle(262, t + 22, 12)), Layer("lime", sparkle(270, t + 82, 8))],
-                        ("happy", 0, 0))
-        if name == "mikir":
-            return Pose(name, [sh] + self.arms("down") + self.body_layers() +
-                        [EYES, self.mouth_layer("flat"), Layer("lavender", bubble(258, t + 24)),
-                         Layer("ink", bubble_dots(258, t + 24))], ("open", -8, -9), tilt=-6)
-        if name == "panik":
-            return Pose(name, [sh] + self.arms("out") + self.body_layers() +
-                        [EYES, self.mouth_layer("o"), Layer("blue", drop(250, t + 40, 11))], ("wide", 0, 0))
-        if name == "tidur":
-            return Pose(name, [sh] + self.arms("down") + self.body_layers(0.97) +
-                        [EYES, self.mouth_layer("flat"), Layer("blue", zz(236, t + 30, 7), stroke=5),
-                         Layer("blue", zz(262, t, 10), stroke=6)], ("closed", 0, 0))
-        if name == "juara":
-            return Pose(name, [sh] + self.body_layers() +
-                        [EYES, self.mouth_layer("big"), Layer("trophy", trophy_handles(), stroke=8),
-                         Layer("trophy", trophy()), Layer("ink", sparkle(150, 198, 11))] + self.arms("hold") +
-                        [Layer("lime", sparkle(40, t + 40, 15)), Layer("blue", sparkle(262, t + 30, 11))],
-                        ("happy", 0, 0))
-        if name == "baca":
-            return Pose(name, [sh] + self.body_layers() +
-                        [EYES, self.mouth_layer("smile"), Layer("white", book()),
-                         Layer("lavender", book_lines(), stroke=4)] + self.arms("hold"),
-                        ("open", 0, 9))
-        raise KeyError(name)
-
-
-class Lumi(Generic):
-    key = "lumi"
-    name = "Lumi"
-    concept = "Bohlam ide berwarna lime. Ceria, cocok untuk lomba ide dan inovasi"
-    eyes = ((126.0, 120.0), (174.0, 120.0))
-    shoulders = ((66.0, 160.0), (234.0, 160.0))
-    mouth = (150.0, 150.0, 12.0)
-    top = 28.0
+class Heksa(Species):
+    """Segi enam lime bersudut bulat. Mata titik, tanpa tangan dan kaki."""
+    key = "heksa"
+    name = "Heksa"
+    concept = "Segi enam lime, si kalem: rapi mencatat dan mengurus tugas harian. Mata titik"
+    eye_mode = "dot"
+    eye_spots = ((123.0, 146.0, 13.5), (177.0, 146.0, 13.5))
+    lid_cut = 0.0
+    arc = (1.3, 0.55, 7.0)
     icon_bg = INK
-    light = {"shadow": INK, "body": LIME, "detail": INK, "detail2": GRAY, "limb": INK, "mouth": INK,
-             "cheek": CORAL, "shine": WHITE, "eyeStroke": INK, "trophy": BLUE}
-    dark = {"shadow": "#000000", "body": LIME, "detail": LAVENDER, "detail2": GRAY, "limb": LAVENDER,
-            "mouth": INK, "cheek": CORAL, "shine": WHITE, "eyeStroke": INK, "trophy": BLUE}
+    icon_tf = (-40.0, -26.0, 1.38)
+    icon_look = (0.8, -0.6)
+    light = {"body": LIME}
+    dark = {"body": LIME}
 
-    def body_layers(self, squash=1.0):
-        s = dict(sy=squash, pivot=(150, 262))
-        bulb = (P(**s).M(150, 28).C(205, 28, 242, 70, 242, 122).C(242, 160, 218, 182, 204, 200)
-                .C(196, 210, 192, 220, 192, 228).L(108, 228).C(108, 220, 104, 210, 96, 200)
-                .C(82, 182, 58, 160, 58, 122).C(58, 70, 95, 28, 150, 28).Z())
-        base = (P(**s).M(108, 226).L(192, 226).L(192, 248).Q(192, 256, 184, 256).L(116, 256)
-                .Q(108, 256, 108, 248).Z().E(150, 258, 18, 7))
-        return [Layer("body", bulb), Layer("detail", base),
-                Layer("detail2", P(**s).M(114, 236).L(186, 236).M(114, 246).L(186, 246), stroke=3),
-                Layer("shine", P(**s).M(88, 108).C(90, 84, 104, 64, 126, 54), stroke=10, alpha=0.65),
-                Layer("cheek", P(**s).E(102, 146, 12, 7).E(198, 146, 12, 7), alpha=0.45)]
+    @staticmethod
+    def hexagon(squash=1.0, cx=150.0, cy=168.0, size=108.0, rad=26.0) -> P:
+        pts = [(cx + size * math.cos(math.radians(a)), cy + size * math.sin(math.radians(a)))
+               for a in (0, 60, 120, 180, 240, 300)]
+        p = P(sy=squash, pivot=(150, 262))
+        n = len(pts)
+        for i in range(n):
+            prev, cur, nxt = pts[i - 1], pts[i], pts[(i + 1) % n]
+            def toward(a, b, d):
+                length = math.hypot(b[0] - a[0], b[1] - a[1])
+                return a[0] + (b[0] - a[0]) * d / length, a[1] + (b[1] - a[1]) * d / length
+            a = toward(cur, prev, rad)
+            b = toward(cur, nxt, rad)
+            if i == 0:
+                p.M(*a)
+            else:
+                p.L(*a)
+            p.Q(cur[0], cur[1], *b)
+        return p.Z()
 
+    def body(self, squash=1.0) -> list[Layer]:
+        return [Layer("body", self.hexagon(squash))]
 
-class Noto(Generic):
-    key = "noto"
-    name = "Noto"
-    concept = "Kertas catatan lavender. Rapi dan teliti, cocok dengan catatan dan keputusan tim"
-    eyes = ((124.0, 132.0), (180.0, 132.0))
-    shoulders = ((72.0, 168.0), (232.0, 168.0))
-    mouth = (152.0, 162.0, 12.0)
-    top = 52.0
-    icon_bg = BLUE
-    light = {"shadow": INK, "body": LAVENDER, "detail": LAVENDER_DEEP, "detail2": LIME, "limb": INK,
-             "feet": INK, "lines": INK, "mouth": INK, "cheek": CORAL, "eyeStroke": INK}
-    dark = {"shadow": "#000000", "body": LAVENDER, "detail": "#A9A6F5", "detail2": LIME, "limb": LAVENDER,
-            "feet": LAVENDER, "lines": INK, "mouth": INK, "cheek": CORAL, "eyeStroke": INK}
-
-    def body_layers(self, squash=1.0):
-        s = dict(sy=squash, pivot=(150, 262))
-        note = (P(**s).M(84, 52).L(204, 52).L(234, 82).L(234, 234).Q(234, 248, 220, 248).L(84, 248)
-                .Q(70, 248, 70, 234).L(70, 66).Q(70, 52, 84, 52).Z())
-        fold = P(**s).M(204, 52).L(204, 72).Q(204, 82, 214, 82).L(234, 82).Z()
-        tape = P(rot=-12, pivot=(104, 54)).M(72, 44).L(136, 44).L(136, 64).L(72, 64).Z()
-        return [Layer("feet", P(**s).E(116, 254, 14, 7).E(188, 254, 14, 7)), Layer("body", note),
-                Layer("detail", fold), Layer("detail2", tape, alpha=0.9),
-                Layer("lines", P(**s).M(98, 206).L(206, 206).M(98, 222).L(180, 222), stroke=5, alpha=0.18),
-                Layer("cheek", P(**s).E(102, 156, 12, 7).E(202, 156, 12, 7), alpha=0.45)]
-
-
-class Roki(Generic):
-    key = "roki"
-    name = "Roki"
-    concept = "Roket biru. Penuh semangat, cocok untuk hackathon dan business plan"
-    eyes = ((136.0, 124.0), (164.0, 124.0))
-    eye_r = 9.0
-    pupil_r = 9.0
-    arc = (9.0, 7.0, 5.0)
-    shoulders = ((98.0, 168.0), (202.0, 168.0))
-    arm_len = 46.0
-    arm_w = 12.0
-    mouth = (150.0, 146.0, 9.0)
-    top = 26.0
-    icon_bg = LAVENDER
-    light = {"shadow": INK, "body": BLUE, "detail": INK, "detail2": LIME, "face": WHITE, "limb": INK,
-             "mouth": INK, "flame": CORAL, "cheek": CORAL, "eyeStroke": INK}
-    dark = {"shadow": "#000000", "body": BLUE, "detail": LAVENDER, "detail2": LIME, "face": WHITE,
-            "limb": LAVENDER, "mouth": INK, "flame": CORAL, "cheek": CORAL, "eyeStroke": INK}
+    def icon_layers(self):
+        return self.body() + [EYES]
 
     def pose(self, name) -> Pose:
-        pose = super().pose(name)
-        # Roket melayang: bayangan lebih kecil dan api di bawah badan.
-        pose.layers = [Layer("shadow", shadow(cy=282, rx=44), alpha=0.08) if l.role == "shadow" else l
-                       for l in pose.layers]
-        return pose
+        b = self.body()
+        if name == "normal":
+            return Pose(name, b + [EYES, Layer("mouth", smile(150, 180, 9, 7), stroke=6)], ("open", 0.5, -0.3))
+        if name == "halo":
+            return Pose(name, b + [EYES, Layer("mouth", open_mouth(150, 178, 13, 10)),
+                                   deco("mark", waves(246, 62), stroke=6)], ("open", 0, 0), tilt=8)
+        if name == "senang":
+            return Pose(name, self.body(1.04) + [EYES, Layer("mouth", open_mouth(150, 176, 20, 15))] + confetti([
+                ("dot", "c2", 38, 70, 7, 0), ("dash", "c3", 258, 52, 11, 30), ("tri", "c2", 272, 130, 10, 15),
+                ("dash", "c3", 30, 150, 9, -40)]), ("happy", 0, 0))
+        if name == "mikir":
+            hook, dot = qmark(252, 50)
+            return Pose(name, b + [EYES, Layer("mouth", P().M(152, 184).L(168, 180), stroke=6),
+                                   deco("mark", hook, stroke=7), deco("mark", dot)], ("open", -0.8, -1), tilt=-6)
+        if name == "panik":
+            return Pose(name, self.body(0.97) + [EYES, Layer("mouth", wobble(150, 190, 17), stroke=6),
+                                                 deco("drop", drop(246, 74, 11))], ("wide", 0, 0))
+        if name == "tidur":
+            return Pose(name, self.body(0.96) + [EYES, Layer("mouth", P().E(150, 186, 6, 7)),
+                                                 deco("mark", zz(234, 66, 8), stroke=5),
+                                                 deco("mark", zz(262, 32, 11), stroke=6)], ("closed", 0, 0))
+        if name == "juara":
+            return Pose(name, self.body(1.04) + [EYES, Layer("mouth", open_mouth(150, 176, 20, 15)),
+                                                 Layer("c3", crown(150, 78, 70, 50, rot=8))] + confetti([
+                ("dot", "c3", 36, 76, 7, 0), ("dash", "c2", 262, 56, 11, -30), ("tri", "c3", 272, 140, 10, -10),
+                ("dash", "c2", 30, 156, 9, 40)]), ("happy", 0, 0))
+        if name == "baca":
+            return Pose(name, b + [EYES] + book(150, 190), ("lid", 0, 1))
+        raise KeyError(name)
 
-    def body_layers(self, squash=1.0):
-        s = dict(sy=squash, pivot=(150, 262))
-        hull = (P(**s).M(150, 26).C(188, 52, 204, 98, 204, 146).L(204, 214).Q(204, 226, 192, 226).L(108, 226)
-                .Q(96, 226, 96, 214).L(96, 146).C(96, 98, 112, 52, 150, 26).Z())
-        nose = P(**s).M(150, 26).C(166, 37, 178, 52, 186, 68).L(114, 68).C(122, 52, 134, 37, 150, 26).Z()
-        fins = (P(**s).M(98, 170).C(72, 182, 64, 206, 66, 236).L(98, 216).Z()
-                .M(202, 170).C(228, 182, 236, 206, 234, 236).L(202, 216).Z())
-        flame = P(**s).M(118, 228).C(120, 250, 136, 264, 150, 280).C(164, 264, 180, 250, 182, 228).Z()
-        inner = P(**s).M(132, 228).C(134, 244, 142, 254, 150, 264).C(158, 254, 166, 244, 168, 228).Z()
-        return [Layer("flame", flame), Layer("lime", inner), Layer("detail", fins), Layer("body", hull),
-                Layer("detail2", nose), Layer("detail2", P(**s).M(96, 196).L(204, 196).L(204, 206).L(96, 206).Z()),
-                Layer("face", P(**s).E(150, 128, 40, 40)),
-                Layer("cheek", P(**s).E(128, 140, 7, 4.5).E(172, 140, 7, 4.5), alpha=0.5)]
+
+class Koko(Species):
+    """Kartu lomba yang hidup: kotak membulat tegak, tanpa tangan dan kaki. Kedua mata menempel."""
+    key = "koko"
+    name = "Koko"
+    concept = "Kartu lomba coral, si heboh: gampang panik, paling semangat merayakan. Matanya menempel"
+    eye_spots = ((129.0, 130.0, 21.0), (171.0, 130.0, 21.0))  # jarak pusat = 2 x jari-jari: menempel
+    pupil_ratio = 0.46
+    arc = (0.8, 0.5, 6.5)
+    icon_bg = BLUE
+    icon_tf = (-36.0, 2.0, 1.3)
+    light = {"body": CORAL}
+    dark = {"body": CORAL}
+
+    @staticmethod
+    def card(squash=1.0) -> P:
+        return rrect(80, 66, 220, 262, 40, P(sy=squash, pivot=(150, 262)))
+
+    def body(self, squash=1.0) -> list[Layer]:
+        return [Layer("body", self.card(squash))]
+
+    def icon_layers(self):
+        return self.body() + [EYES]
+
+    def pose(self, name) -> Pose:
+        b = self.body()
+        if name == "normal":
+            return Pose(name, b + [EYES, Layer("mouth", smile(150, 174, 10, 8), stroke=6)], ("open", 0.4, 0.25))
+        if name == "halo":
+            return Pose(name, b + [EYES, Layer("mouth", open_mouth(150, 170, 13, 11)),
+                                   deco("mark", waves(246, 66), stroke=6)], ("open", 0, 0), tilt=-7)
+        if name == "senang":
+            return Pose(name, self.body(1.04) + [EYES, Layer("mouth", open_mouth(150, 168, 19, 14))] +
+                        confetti([("dot", "c1", 52, 54, 7, 0), ("dash", "c3", 248, 46, 11, 30),
+                                  ("tri", "c1", 268, 160, 10, 15), ("dash", "c3", 30, 160, 9, -40)]), ("happy", 0, 0))
+        if name == "mikir":
+            hook, dot = qmark(256, 54)
+            return Pose(name, b + [EYES, Layer("mouth", P().M(144, 180).L(160, 176), stroke=6),
+                                   deco("mark", hook, stroke=7), deco("mark", dot)], ("open", -0.7, -1), tilt=-5)
+        if name == "panik":
+            return Pose(name, self.body(0.98) + [EYES, Layer("mouth", P().E(150, 182, 9, 11)),
+                                                 deco("drop", drop(248, 58, 11))], ("wide", 0, 0))
+        if name == "tidur":
+            return Pose(name, self.body(0.97) + [EYES, Layer("mouth", P().E(150, 178, 5, 6)),
+                                                 deco("mark", zz(240, 60, 8), stroke=5),
+                                                 deco("mark", zz(266, 30, 10), stroke=6)], ("closed", 0, 0))
+        if name == "juara":
+            return Pose(name, self.body(1.04) + [Layer("trophy", crown(150, 66, 72, 52, rot=-8)), EYES,
+                                                 Layer("mouth", open_mouth(150, 168, 19, 14))] +
+                        confetti([("dot", "c3", 46, 56, 7, 0), ("dash", "c2", 256, 50, 11, -30),
+                                  ("dash", "c1", 30, 160, 9, 40), ("tri", "c3", 270, 160, 10, -10)]), ("happy", 0, 0))
+        if name == "baca":
+            return Pose(name, b + [EYES] + book(150, 184), ("lid", 0, 1))
+        raise KeyError(name)
 
 
-SPECIES = {s.key: s for s in (Hihu(), Lumi(), Noto(), Roki())}
+SPECIES = {s.key: s for s in (Semi(), Heksa(), Koko())}
 
 
 # ---------------------------------------------------------------------------
-# Render cairo (pratinjau dan ikon)
+# Render cairo (pratinjau dan ikon). Harus sama dengan _MascotPainter di Dart.
 # ---------------------------------------------------------------------------
 
 def hex_rgb(h):
@@ -11046,80 +11579,121 @@ def draw_layer(ctx, layer: Layer, colors):
         ctx.fill()
 
 
+def _fill(ctx, colors, role, mono, punch=False):
+    if mono:
+        ctx.save()
+        if punch:
+            ctx.set_operator(0)  # CLEAR: lubang di siluet
+        else:
+            ctx.set_source_rgb(0, 0, 0)
+        ctx.fill()
+        ctx.restore()
+    else:
+        ctx.set_source_rgb(*hex_rgb(colors[role]))
+        ctx.fill()
+
+
 def draw_eyes(ctx, sp: Species, eyes, colors, mono=False):
-    style, gx, gy = eyes
-    half, lift, width = sp.arc
-    for (ex, ey) in sp.eyes:
+    style, dx, dy = eyes
+    if style == "none":
+        return
+    half_k, lift_k, width = sp.arc
+    for (ex, ey, r) in sp.eye_spots:
         ctx.new_path()
         if style in ("happy", "closed"):
+            half = r * half_k
+            lift = half * lift_k * 2
             if style == "happy":
                 ctx.move_to(ex - half, ey + lift / 2)
                 ctx.curve_to(ex - half * 0.6, ey - lift, ex + half * 0.6, ey - lift, ex + half, ey + lift / 2)
             else:
                 ctx.move_to(ex - half, ey)
                 ctx.curve_to(ex - half * 0.6, ey + lift, ex + half * 0.6, ey + lift, ex + half, ey)
-            ctx.set_source_rgb(*hex_rgb(colors["eyeStroke"]))
             ctx.set_line_width(width)
             ctx.set_line_cap(1)
-            ctx.stroke()
+            if mono:
+                ctx.save()
+                ctx.set_operator(0)
+                ctx.stroke()
+                ctx.restore()
+            else:
+                ctx.set_source_rgb(*hex_rgb(colors["eyeStroke"]))
+                ctx.stroke()
             continue
-        wide = style == "wide"
-        if sp.eye_mode == "sclera" or wide:
-            r = sp.eye_r + 3 if (wide and sp.eye_mode == "sclera") else (sp.eye_r * 1.55 if wide else sp.eye_r)
+        ctx.save()
+        if style == "lid":
+            ctx.rectangle(ex - r * 2, ey - r * sp.lid_cut, r * 4, r * 3)
+            ctx.clip()
+        if style == "wide":
+            rw = r * (1.12 if sp.eye_mode == "sclera" else 1.75)
+            ctx.arc(ex, ey, rw, 0, 2 * math.pi)
+            _fill(ctx, colors, "eyeWhite", mono, punch=True)
+            ctx.arc(ex, ey, rw * 0.28, 0, 2 * math.pi)
+            _fill(ctx, colors, "pupil", mono)
+        elif sp.eye_mode == "sclera":
             ctx.arc(ex, ey, r, 0, 2 * math.pi)
-            if mono:
-                ctx.save()
-                ctx.set_operator(0)
-                ctx.fill()
-                ctx.restore()
-            else:
-                ctx.set_source_rgb(*hex_rgb(colors["eyeWhite"]))
-                ctx.fill()
-            pr = r * 0.24 if wide else sp.pupil_r
-            px, py = (ex, ey) if wide else (ex + gx * sp.gaze_scale, ey + gy * sp.gaze_scale)
-            ctx.arc(px, py, pr, 0, 2 * math.pi)
-            ctx.set_source_rgb(*hex_rgb(colors["pupil"]))
-            ctx.fill()
-            if not wide and not mono:
-                ctx.arc(px - pr * 0.36, py - pr * 0.36, pr * 0.32, 0, 2 * math.pi)
-                ctx.set_source_rgb(*hex_rgb(colors["eyeWhite"]))
-                ctx.fill()
+            _fill(ctx, colors, "eyeWhite", mono, punch=True)
+            pr = r * sp.pupil_ratio
+            ctx.arc(ex + dx * (r - pr), ey + dy * (r - pr), pr, 0, 2 * math.pi)
+            _fill(ctx, colors, "pupil", mono)
         else:
-            px, py = ex + gx * sp.gaze_scale, ey + gy * sp.gaze_scale
             ctx.save()
-            ctx.translate(px, py)
+            ctx.translate(ex + dx * r * 0.35, ey + dy * r * 0.35)
             ctx.scale(1, 1.15)
-            ctx.arc(0, 0, sp.eye_r, 0, 2 * math.pi)
+            ctx.arc(0, 0, r, 0, 2 * math.pi)
             ctx.restore()
-            if mono:
-                ctx.save()
-                ctx.set_operator(0)
-                ctx.fill()
-                ctx.restore()
-            else:
-                ctx.set_source_rgb(*hex_rgb(colors["pupil"]))
-                ctx.fill()
-                ctx.arc(px - sp.eye_r * 0.36, py - sp.eye_r * 0.42, sp.eye_r * 0.34, 0, 2 * math.pi)
-                ctx.set_source_rgb(*hex_rgb(colors["eyeWhite"]))
-                ctx.fill()
+            _fill(ctx, colors, "pupil", mono, punch=True)
+        ctx.restore()
 
 
-def draw_pose(ctx, sp: Species, pose: Pose, variant="terang"):
+def draw_pose(ctx, sp: Species, pose: Pose, variant="terang", props=True, look_at=None):
     colors = sp.colors(variant)
-    for layer in pose.layers:
-        if layer.role == "shadow":
-            draw_layer(ctx, layer, colors)
+    eyes = pose.eyes
+    if look_at is not None and eyes[0] in ("open", "lid"):
+        eyes = (eyes[0], *look(*look_at))
     if pose.tilt:
         ctx.translate(150, 262)
         ctx.rotate(math.radians(pose.tilt))
         ctx.translate(-150, -262)
     for layer in pose.layers:
-        if layer.role == "shadow":
-            continue
         if layer.role == "eyes":
-            draw_eyes(ctx, sp, pose.eyes, colors)
-        else:
+            draw_eyes(ctx, sp, eyes, colors)
+        elif props or not layer.prop:
             draw_layer(ctx, layer, colors)
+
+
+def group_layout(n, size):
+    """Sama dengan MascotGroup di Dart: (kiri, ukuran) tiap anggota, dan urutan gambar."""
+    front = n // 2 if n % 2 else n - 1
+    sizes = [size if (i == front or n < 3) else size * GROUP_SIDE for i in range(n)]
+    lefts, x = [], 0.0
+    for sz in sizes:
+        lefts.append(x)
+        x += sz * (1 - GROUP_OVERLAP)
+    width = lefts[-1] + sizes[-1]
+    order = [i for i in range(n) if i != front] + [front]
+    return lefts, sizes, width, order, front
+
+
+GROUP_SIDE = 0.8      # anggota samping lebih kecil (trio)
+GROUP_OVERLAP = 0.42  # kotak tiap maskot saling tumpuk 42% (badan saling menempel)
+
+
+def draw_group(ctx, members, x, y, size, variant="terang"):
+    """members: daftar (kunci maskot, pose). Hiasan hanya untuk anggota depan;
+    anggota lain melirik ke arah anggota depan."""
+    lefts, sizes, width, order, front = group_layout(len(members), size)
+    for i in order:
+        key, pose_name = members[i]
+        sp = SPECIES[key]
+        sz = sizes[i]
+        look_at = None if i == front else ((0.85, -0.35) if i < front else (-0.85, -0.35))
+        ctx.save()
+        ctx.translate(x + lefts[i], y + size - sz)
+        ctx.scale(sz / 300, sz / 300)
+        draw_pose(ctx, sp, sp.pose(pose_name), variant, props=(i == front), look_at=look_at)
+        ctx.restore()
+    return width
 
 
 def squircle(ctx, x, y, s, n=5.0):
@@ -11136,34 +11710,81 @@ def squircle(ctx, x, y, s, n=5.0):
     ctx.close_path()
 
 
-def icon_foreground(ctx, sp: Species, size, mono=False):
-    """Maskot mengintip dari bawah, melihat ke kanan atas."""
+def icon_foreground(ctx, key: str, size, mono=False):
+    """Ikon: satu maskot mengintip dari kiri bawah, atau trio mengintip dari bawah."""
+    if key == "trio":
+        _trio_foreground(ctx, size, mono)
+        return
+    sp = SPECIES[key]
     variant = "gelap" if sp.icon_bg == INK else "terang"
     colors = sp.colors(variant)
-    if mono:
-        colors = {k: "#000000" for k in colors}
+    tx, ty, sc = sp.icon_tf
     ctx.save()
     ctx.scale(size / 300, size / 300)
-    ctx.translate(-34, 62)
-    ctx.scale(1.18, 1.18)
-    for layer in sp.icon_layers():
-        if layer.role == "eyes":
-            draw_eyes(ctx, sp, ("open", 9, -7), colors, mono=mono)
-        elif not (mono and layer.role in ("cheek", "shine", "lines")):
-            draw_layer(ctx, layer, colors)
+    ctx.translate(tx, ty)
+    ctx.scale(sc, sc)
+    _icon_body(ctx, sp, colors, sp.icon_look, mono)
     ctx.restore()
 
 
-def icon_png(sp: Species, n: int):
+def _icon_body(ctx, sp, colors, gaze, mono):
+    for layer in sp.icon_layers():
+        if layer.role == "eyes":
+            draw_eyes(ctx, sp, ("open", *look(*gaze)), colors, mono=mono)
+        elif mono:
+            ctx.new_path()
+            trace(ctx, layer.path)
+            ctx.set_source_rgb(0, 0, 0)
+            ctx.fill()
+        else:
+            draw_layer(ctx, layer, colors)
+
+
+# Trio di ikon: (kunci, geser x, geser y, skala, arah pandang). Semi di depan.
+TRIO_ICON = (("heksa", -66.0, 104.0, 0.8, (0.9, -0.45)),
+             ("koko", 112.0, 95.0, 0.9, (-0.9, -0.45)),
+             ("semi", 22.0, 86.0, 0.86, (0.2, -1.0)))
+TRIO_ICON_BG = INK
+
+
+def _trio_foreground(ctx, size, mono):
+    ctx.save()
+    ctx.scale(size / 300, size / 300)
+    for key, tx, ty, sc, gaze in TRIO_ICON:
+        sp = SPECIES[key]
+        ctx.save()
+        ctx.translate(tx, ty)
+        ctx.scale(sc, sc)
+        if mono:
+            # Monokrom: siluet anggota depan dilubangi tipis supaya tetap terbaca terpisah.
+            ctx.save()
+            for layer in sp.icon_layers():
+                if layer.role != "eyes":
+                    ctx.new_path()
+                    trace(ctx, layer.path)
+                    ctx.set_line_width(14)
+                    ctx.set_operator(0)
+                    ctx.stroke()
+            ctx.restore()
+        _icon_body(ctx, sp, sp.colors("gelap"), gaze, mono)
+        ctx.restore()
+    ctx.restore()
+
+
+def icon_bg(key):
+    return TRIO_ICON_BG if key == "trio" else SPECIES[key].icon_bg
+
+
+def icon_png(key: str, n: int):
     import cairocffi as cairo
     surf = cairo.ImageSurface(cairo.FORMAT_ARGB32, n, n)
     ctx = cairo.Context(surf)
     squircle(ctx, n * 0.04, n * 0.04, n * 0.92)
-    ctx.set_source_rgb(*hex_rgb(sp.icon_bg))
+    ctx.set_source_rgb(*hex_rgb(icon_bg(key)))
     ctx.fill_preserve()
     ctx.clip()
     ctx.translate(n * 0.04, n * 0.04)
-    icon_foreground(ctx, sp, n * 0.92)
+    icon_foreground(ctx, key, n * 0.92)
     return surf
 
 
@@ -11171,156 +11792,181 @@ def icon_png(sp: Species, n: int):
 # Keluaran
 # ---------------------------------------------------------------------------
 
-def write_dart(sp: Species):
-    poses = [sp.pose(n) for n in POSES]
+def _dart_pose(pose: Pose, indent: str) -> list[str]:
+    style, gx, gy = pose.eyes
+    out = [f"{indent}Pose.{pose.name}: _PoseData(",
+           f"{indent}  eyes: _Eyes('{style}', {float(gx)}, {float(gy)}),",
+           f"{indent}  tilt: {float(pose.tilt)},",
+           f"{indent}  layers: ["]
+    for layer in pose.layers:
+        extra = ""
+        if layer.stroke:
+            extra += f", stroke: {float(layer.stroke)}"
+        if layer.alpha != 1.0:
+            extra += f", alpha: {layer.alpha}"
+        if layer.prop:
+            extra += ", prop: true"
+        out.append(f"{indent}    _Layer('{layer.role}', '{layer.path.d()}'{extra}),")
+    out += [f"{indent}  ],", f"{indent}),"]
+    return out
+
+
+def write_dart():
     lines = [
         "// DIBUAT OTOMATIS oleh tool/mascot.py. Jangan diedit manual:",
-        "// ganti MASKOT_AKTIF atau bentuknya di tool/mascot.py lalu jalankan ulang.",
+        "// ubah bentuknya di tool/mascot.py lalu jalankan ulang.",
         "",
         "part of 'mascot.dart';",
         "",
-        f"/// Nama maskot yang sedang dipakai.",
-        f"const mascotName = '{sp.name}';",
-        "",
-        "const _variants = <String, Map<String, int>>{",
+        "/// Trio maskot Hihu Lomba.",
+        "enum Cast {",
     ]
-    for variant in ("terang", "gelap"):
-        lines.append(f"  '{variant}': {{")
-        for role, hexv in sorted(sp.colors(variant).items()):
-            lines.append(f"    '{role}': 0xFF{hexv.lstrip('#').upper()},")
-        lines.append("  },")
-    lines.append("};")
-    lines.append("")
-    lines.append("const _poseData = <Pose, _PoseData>{")
-    for pose in poses:
-        style, gx, gy = pose.eyes
-        lines.append(f"  Pose.{pose.name}: _PoseData(")
-        lines.append(f"    eyes: _Eyes('{style}', {float(gx)}, {float(gy)}),")
-        lines.append(f"    tilt: {float(pose.tilt)},")
-        lines.append("    layers: [")
-        for layer in pose.layers:
-            extra = ""
-            if layer.stroke:
-                extra += f", stroke: {float(layer.stroke)}"
-            if layer.alpha != 1.0:
-                extra += f", alpha: {layer.alpha}"
-            lines.append(f"      _Layer('{layer.role}', '{layer.path.d()}'{extra}),")
-        lines.append("    ],")
-        lines.append("  ),")
-    lines.append("};")
-    lines.append("")
-    (lx, ly), (rx, ry) = sp.eyes
-    half, lift, width = sp.arc
-    lines += [
-        f"const _eyeMode = '{sp.eye_mode}';",
-        f"const _eyeLeft = Offset({lx}, {ly});",
-        f"const _eyeRight = Offset({rx}, {ry});",
-        f"const _eyeRadius = {sp.eye_r};",
-        f"const _pupilRadius = {sp.pupil_r};",
-        f"const _gazeScale = {sp.gaze_scale};",
-        f"const _arcHalf = {half};",
-        f"const _arcLift = {lift};",
-        f"const _arcStroke = {width};",
-    ]
+    for sp in SPECIES.values():
+        lines.append(f"  /// {sp.concept}.")
+        lines.append(f"  {sp.key},")
+    lines += ["}", "", "const _cast = <Cast, _CastData>{"]
+    for sp in SPECIES.values():
+        half_k, lift_k, width = sp.arc
+        spots = ", ".join(f"_EyeSpot({float(x)}, {float(y)}, {float(r)})" for x, y, r in sp.eye_spots)
+        lines += [
+            f"  Cast.{sp.key}: _CastData(",
+            f"    name: '{sp.name}',",
+            f"    eyeMode: '{sp.eye_mode}',",
+            f"    eyeSpots: [{spots}],",
+            f"    pupilRatio: {float(sp.pupil_ratio)},",
+            f"    lidCut: {float(sp.lid_cut)},",
+            f"    arcHalf: {float(half_k)},",
+            f"    arcLift: {float(lift_k)},",
+            f"    arcStroke: {float(width)},",
+            "    variants: {",
+        ]
+        for variant in ("terang", "gelap"):
+            lines.append(f"      '{variant}': {{")
+            for role, hexv in sorted(sp.colors(variant).items()):
+                lines.append(f"        '{role}': 0xFF{hexv.lstrip('#').upper()},")
+            lines.append("      },")
+        lines += ["    },", "    poses: {"]
+        for name in POSES:
+            lines += _dart_pose(sp.pose(name), "      ")
+        lines += ["    },", "  ),"]
+    lines += ["};", "",
+              "/// Ukuran anggota samping dan tumpukan kotak dalam MascotGroup (sama dengan pratinjau).",
+              f"const _groupSide = {GROUP_SIDE};",
+              f"const _groupOverlap = {GROUP_OVERLAP};"]
     out = ROOT / "lib/ui/mascot_data.dart"
     out.write_text("\n".join(lines) + "\n", encoding="utf-8")
-    print("tulis", out.relative_to(ROOT), f"(maskot: {sp.name})")
+    print("tulis", out.relative_to(ROOT), f"({', '.join(sp.name for sp in SPECIES.values())})")
 
 
-def render_previews(active: Species):
+def _text(ctx, x, y, s, size, bold=False, color=INK):
+    ctx.select_font_face("Plus Jakarta Sans", 0, 1 if bold else 0)
+    ctx.set_font_size(size)
+    ctx.set_source_rgb(*hex_rgb(color))
+    ctx.move_to(x, y)
+    ctx.show_text(s)
+
+
+def _cell(ctx, sp, pose_name, x, y, w, variant, bg):
+    ctx.save()
+    ctx.rectangle(x, y, w, w)
+    ctx.set_source_rgb(*hex_rgb(bg))
+    ctx.fill()
+    ctx.translate(x + 6, y + 6)
+    ctx.scale((w - 12) / 300, (w - 12) / 300)
+    draw_pose(ctx, sp, sp.pose(pose_name), variant)
+    ctx.restore()
+
+
+# Contoh tampil bersama di app (sama dengan pemakaian di lib/ui).
+TRIO_SCENES = (
+    ("Layar masuk, belum punya tim", (("heksa", "normal"), ("semi", "halo"), ("koko", "normal")), "terang"),
+    ("Card juara", (("heksa", "senang"), ("koko", "juara"), ("semi", "senang")), "gelap"),
+    ("Card finalis", (("semi", "senang"), ("koko", "senang")), "gelap"),
+)
+
+ROLES = {
+    "semi": "Tab Tim: tim, anggota, undangan",
+    "heksa": "Tab Hari ini dan catatan: tugasmu, catatan, simpan dari WA",
+    "koko": "Tab Lomba dan isi card: tahap, deadline, hasil. Juga saat ada error",
+}
+
+
+def render_previews():
     import cairocffi as cairo
     docs = ROOT / "docs/gambar"
     docs.mkdir(parents=True, exist_ok=True)
 
-    # 1. Semua pose maskot aktif, terang dan gelap.
-    cell, cols = 230, 4
-    rows = math.ceil(len(POSES) / cols)
-    surf = cairo.ImageSurface(cairo.FORMAT_ARGB32, cell * cols + 40, (cell + 34) * rows * 2 + 100)
-    ctx = cairo.Context(surf)
-    ctx.set_source_rgb(*hex_rgb("#F3F3F7"))
-    ctx.paint()
-    ctx.select_font_face("Plus Jakarta Sans", 0, 1)
-    ctx.set_font_size(26)
-    ctx.set_source_rgb(*hex_rgb(INK))
-    ctx.move_to(24, 46)
-    ctx.show_text(f"{active.name}: 8 pose, latar terang dan gelap")
-    for vi, (variant, bg) in enumerate((("terang", WHITE), ("gelap", INK))):
-        for i, name in enumerate(POSES):
-            pose = active.pose(name)
-            x = 20 + (i % cols) * cell
-            y = 70 + vi * (cell + 34) * rows + (i // cols) * (cell + 34)
-            ctx.save()
-            ctx.rectangle(x + 6, y + 6, cell - 12, cell + 22)
-            ctx.set_source_rgb(*hex_rgb(bg))
-            ctx.fill()
-            ctx.translate(x + 15, y + 8)
-            ctx.scale((cell - 30) / 300, (cell - 30) / 300)
-            draw_pose(ctx, active, pose, variant)
-            ctx.restore()
-            ctx.set_font_size(15)
-            ctx.set_source_rgb(*hex_rgb(WHITE if bg == INK else INK))
-            ctx.move_to(x + 18, y + cell + 18)
-            ctx.show_text(pose.label)
-    surf.write_to_png(str(docs / "maskot.png"))
-
-    # 2. Ikon app maskot aktif.
-    icon_png(active, 512).write_to_png(str(docs / "ikon.png"))
-
-    # 3. Perbandingan semua opsi: ikon + 4 pose + latar gelap.
-    show = ["normal", "senang", "panik", "juara"]
-    cw, rh, left = 180, 236, 20
-    width = left * 2 + cw * (len(show) + 2)
+    # 1. Semua pose ketiga maskot + mode gelap.
+    cw, left = 150, 24
+    rh = cw + 92
+    width = left * 2 + (cw + 8) * (len(POSES) + 1)
     surf = cairo.ImageSurface(cairo.FORMAT_ARGB32, width, 90 + rh * len(SPECIES))
     ctx = cairo.Context(surf)
-    ctx.set_source_rgb(*hex_rgb("#F3F3F7"))
+    ctx.set_source_rgb(*hex_rgb(PAPER))
     ctx.paint()
-    ctx.select_font_face("Plus Jakarta Sans", 0, 1)
-    ctx.set_font_size(26)
-    ctx.set_source_rgb(*hex_rgb(INK))
-    ctx.move_to(left, 46)
-    ctx.show_text("Opsi maskot Hihu Lomba")
-    ctx.select_font_face("Plus Jakarta Sans", 0, 0)
-    ctx.set_font_size(15)
-    ctx.move_to(left, 70)
-    ctx.show_text(f"Ganti di tool/mascot.py: MASKOT_AKTIF = \"...\"   (sekarang: {active.key})")
+    _text(ctx, left, 46, "Trio maskot Hihu Lomba", 28, bold=True)
+    _text(ctx, left, 72, "Semua pose, latar terang dan gelap", 15, color="#4A4954")
     for r, sp in enumerate(SPECIES.values()):
-        y0 = 90 + r * rh
-        ctx.select_font_face("Plus Jakarta Sans", 0, 1)
-        ctx.set_font_size(20)
-        ctx.set_source_rgb(*hex_rgb(INK))
-        ctx.move_to(left, y0 + 24)
-        ctx.show_text(f"{sp.name}  ·  \"{sp.key}\"" + ("   (aktif)" if sp.key == active.key else ""))
-        ctx.select_font_face("Plus Jakarta Sans", 0, 0)
-        ctx.set_font_size(14)
-        ctx.set_source_rgb(*hex_rgb("#4A4954"))
-        ctx.move_to(left, y0 + 44)
-        ctx.show_text(sp.concept)
-        # ikon
-        icon = icon_png(sp, 150)
-        ctx.set_source_surface(icon, left + 10, y0 + 60)
+        y0 = 94 + r * rh
+        _text(ctx, left, y0 + 22, sp.name, 21, bold=True)
+        _text(ctx, left, y0 + 44, f"{sp.concept}. {ROLES[sp.key]}.", 14, color="#4A4954")
+        y = y0 + 60
+        for i, name in enumerate(POSES):
+            x = left + (cw + 8) * i
+            _cell(ctx, sp, name, x, y, cw, "terang", WHITE)
+            _text(ctx, x + 8, y + cw - 10, POSE_LABELS[name], 12, color="#8E8D98")
+        x = left + (cw + 8) * len(POSES)
+        _cell(ctx, sp, "halo", x, y, cw, "gelap", INK)
+        _text(ctx, x + 8, y + cw - 10, "Mode gelap", 12, color="#8E8D98")
+    surf.write_to_png(str(docs / "maskot.png"))
+
+    # 2. Tampil bersama.
+    gs = 210
+    total = 24 + sum(group_layout(len(m), gs)[2] + 64 for _, m, _ in TRIO_SCENES)
+    surf = cairo.ImageSurface(cairo.FORMAT_ARGB32, int(total), 140 + gs + 70)
+    ctx = cairo.Context(surf)
+    ctx.set_source_rgb(*hex_rgb(PAPER))
+    ctx.paint()
+    _text(ctx, 24, 46, "Tampil bersama, tidak selalu bertiga", 28, bold=True)
+    _text(ctx, 24, 72, "Hiasan hanya untuk yang di depan; yang lain melirik ke arahnya.", 15, color="#4A4954")
+    x = 24
+    for title, members, variant in TRIO_SCENES:
+        lefts, sizes, w, order, front = group_layout(len(members), gs)
+        box = w + 40
+        ctx.rectangle(x, 100, box, gs + 40)
+        ctx.set_source_rgb(*hex_rgb(WHITE if variant == "terang" else INK))
+        ctx.fill()
+        draw_group(ctx, members, x + 20, 116, gs, variant)
+        _text(ctx, x, 100 + gs + 66, title, 15, bold=True)
+        x += box + 24
+    surf.write_to_png(str(docs / "trio.png"))
+
+    # 3. Ikon app terpilih dan semua pilihan ikon.
+    icon_png(IKON_APP, 512).write_to_png(str(docs / "ikon.png"))
+    keys = ["trio"] + list(SPECIES)
+    cell = 200
+    surf = cairo.ImageSurface(cairo.FORMAT_ARGB32, 24 * 2 + (cell + 20) * len(keys), cell + 130)
+    ctx = cairo.Context(surf)
+    ctx.set_source_rgb(*hex_rgb(PAPER))
+    ctx.paint()
+    _text(ctx, 24, 46, "Pilihan ikon app", 28, bold=True)
+    _text(ctx, 24, 72, f"Ganti di tool/mascot.py: IKON_APP = \"...\"   (sekarang: {IKON_APP})", 15, color="#4A4954")
+    for i, key in enumerate(keys):
+        x = 24 + i * (cell + 20)
+        ctx.set_source_surface(icon_png(key, cell), x, 90)
         ctx.paint()
-        for i, name in enumerate(show + ["normal"]):
-            x = left + cw * (i + 1)
-            dark = i == len(show)
-            ctx.save()
-            ctx.rectangle(x + 6, y0 + 56, cw - 12, cw - 12)
-            ctx.set_source_rgb(*hex_rgb(INK if dark else WHITE))
-            ctx.fill()
-            ctx.translate(x + 10, y0 + 60)
-            ctx.scale((cw - 20) / 300, (cw - 20) / 300)
-            draw_pose(ctx, sp, sp.pose(name), "gelap" if dark else "terang")
-            ctx.restore()
-    surf.write_to_png(str(docs / "opsi-maskot.png"))
-    print("tulis docs/gambar/maskot.png, ikon.png, opsi-maskot.png")
+        _text(ctx, x + 12, 90 + cell + 26, f"\"{key}\"" + ("  (dipakai)" if key == IKON_APP else ""), 15, bold=True)
+    surf.write_to_png(str(docs / "opsi-ikon.png"))
+    print("tulis docs/gambar/maskot.png, trio.png, ikon.png, opsi-ikon.png")
 
 
-def render_launcher(sp: Species):
+def render_launcher(key: str):
     import cairocffi as cairo
     res = ROOT / "assets/launcher/res"
     for name, f in {"mdpi": 1, "hdpi": 1.5, "xhdpi": 2, "xxhdpi": 3, "xxxhdpi": 4}.items():
         d = res / f"mipmap-{name}"
         d.mkdir(parents=True, exist_ok=True)
-        icon_png(sp, int(48 * f)).write_to_png(str(d / "ic_launcher.png"))
+        icon_png(key, int(48 * f)).write_to_png(str(d / "ic_launcher.png"))
         n = int(108 * f)
         for fname, mono in (("ic_launcher_foreground.png", False), ("ic_launcher_monochrome.png", True)):
             surf = cairo.ImageSurface(cairo.FORMAT_ARGB32, n, n)
@@ -11328,7 +11974,7 @@ def render_launcher(sp: Species):
             ctx.rectangle(0, 0, n, n)
             ctx.clip()
             ctx.translate(n * 0.12, n * 0.12)
-            icon_foreground(ctx, sp, n * 0.76, mono=mono)
+            icon_foreground(ctx, key, n * 0.76, mono=mono)
             surf.write_to_png(str(d / fname))
     anydpi = res / "mipmap-anydpi-v26"
     anydpi.mkdir(parents=True, exist_ok=True)
@@ -11343,20 +11989,19 @@ def render_launcher(sp: Species):
     values.mkdir(parents=True, exist_ok=True)
     (values / "hihu_colors.xml").write_text(
         '<?xml version="1.0" encoding="utf-8"?>\n<resources>\n'
-        f'    <color name="ic_launcher_background">{sp.icon_bg}</color>\n'
+        f'    <color name="ic_launcher_background">{icon_bg(key)}</color>\n'
         '    <color name="hihu_paper">#F3F3F7</color>\n'
         '</resources>\n', encoding="utf-8")
-    print("tulis assets/launcher/res/*")
+    print("tulis assets/launcher/res/*", f"(ikon: {key})")
 
 
 if __name__ == "__main__":
-    if MASKOT_AKTIF not in SPECIES:
-        sys.exit(f"MASKOT_AKTIF harus salah satu dari: {', '.join(SPECIES)}")
-    active = SPECIES[MASKOT_AKTIF]
-    write_dart(active)
+    if IKON_APP not in ("trio", *SPECIES):
+        sys.exit(f"IKON_APP harus salah satu dari: trio, {', '.join(SPECIES)}")
+    write_dart()
     try:
-        render_previews(active)
-        render_launcher(active)
+        render_previews()
+        render_launcher(IKON_APP)
     except (ImportError, OSError) as e:
         print(f"Gambar dan ikon dilewati ({e}). Pasang: pip install cairocffi", file=sys.stderr)
         sys.exit(1 if "--wajib-gambar" in sys.argv else 0)
@@ -11512,4 +12157,8 @@ if __name__ == "__main__":
     patch_manifest()
     patch_min_sdk()
     install_launcher_assets()
+```
+
+### `docs/gambar/opsi-maskot.png`
+```hapus
 ```
