@@ -10,6 +10,11 @@ Dijalankan oleh GitHub Actions setiap build (aman dijalankan berulang kali):
   * minSdk minimal 24 (dibutuhkan beberapa plugin)
   * ikon app Hihu (adaptif + monokrom) dari assets/launcher, dan warna layar pembuka
   * compileSdk minimal 37 (dibutuhkan receive_sharing_intent)
+  * pengingat deadline: izin notifikasi, jadwal bertahan setelah HP restart
+    (receiver flutter_local_notifications), dan core library desugaring
+  * link undangan hihulomba://gabung membuka app (app_links)
+  * izin pasang alarm lewat app jam bawaan (SET_ALARM)
+  * membuang izin baca galeri/media yang ikut terbawa open_filex (tidak dipakai)
 """
 from __future__ import annotations
 
@@ -33,6 +38,46 @@ SHARE_FILTER = """            <!-- Bagikan teks dari WhatsApp/app lain ke Hihu L
             </intent-filter>
 """
 
+PERMISSIONS = (
+    "android.permission.RECEIVE_BOOT_COMPLETED",
+    "android.permission.POST_NOTIFICATIONS",
+    "com.android.alarm.permission.SET_ALARM",
+)
+
+# Izin yang ikut dari plugin open_filex tetapi tidak dipakai: app ini hanya
+# membuka berkas miliknya sendiri. Dibuang supaya tidak meminta akses galeri.
+REMOVED_PERMISSIONS = (
+    "android.permission.READ_MEDIA_IMAGES",
+    "android.permission.READ_MEDIA_VIDEO",
+    "android.permission.READ_MEDIA_AUDIO",
+    "android.permission.READ_EXTERNAL_STORAGE",
+)
+
+LINK_FILTER = """            <!-- Link undangan: hihulomba://gabung?k=KODE -->
+            <intent-filter>
+                <action android:name="android.intent.action.VIEW" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <category android:name="android.intent.category.BROWSABLE" />
+                <data android:scheme="hihulomba" android:host="gabung" />
+            </intent-filter>
+            <!-- Link ditangani app_links, bukan navigator bawaan Flutter -->
+            <meta-data android:name="flutter_deeplinking_enabled" android:value="false" />
+"""
+
+RECEIVERS = """        <!-- Pengingat deadline (flutter_local_notifications) -->
+        <receiver android:exported="false" android:name="com.dexterous.flutterlocalnotifications.ScheduledNotificationReceiver" />
+        <receiver android:exported="false" android:name="com.dexterous.flutterlocalnotifications.ScheduledNotificationBootReceiver">
+            <intent-filter>
+                <action android:name="android.intent.action.BOOT_COMPLETED"/>
+                <action android:name="android.intent.action.MY_PACKAGE_REPLACED"/>
+                <action android:name="android.intent.action.QUICKBOOT_POWERON"/>
+                <action android:name="com.htc.intent.action.QUICKBOOT_POWERON"/>
+            </intent-filter>
+        </receiver>
+"""
+
+DESUGAR_LIB = "com.android.tools:desugar_jdk_libs:2.1.4"
+
 HTTPS_QUERY = """        <intent>
             <action android:name="android.intent.action.VIEW" />
             <data android:scheme="https" />
@@ -45,18 +90,40 @@ def fail(message: str) -> None:
     sys.exit(1)
 
 
+def insert_in_activity(text: str, activity_tag: str, block: str) -> str:
+    """Menyisipkan [block] tepat sebelum </activity> milik MainActivity."""
+    start = text.index(activity_tag) + len(activity_tag)
+    close = text.index("</activity>", start)
+    line_start = text.rfind("\n", 0, close) + 1
+    # Sisipkan sebelum baris penutup bila baris itu hanya berisi spasi.
+    end = line_start if text[line_start:close].strip() == "" and line_start > start else close
+    return text[:end] + block + text[end:]
+
+
 def patch_manifest() -> None:
     if not MANIFEST.exists():
         fail(f"{MANIFEST} tidak ditemukan. Jalankan `flutter create --platforms=android .` dulu.")
     text = MANIFEST.read_text(encoding="utf-8")
 
-    if "android.permission.INTERNET" not in text:
-        text = re.sub(
-            r"(<manifest\b[^>]*>)",
-            r'\1\n    <uses-permission android:name="android.permission.INTERNET" />',
-            text,
-            count=1,
-        )
+    if 'xmlns:tools=' not in text:
+        text = re.sub(r"<manifest\b", '<manifest xmlns:tools="http://schemas.android.com/tools"', text, count=1)
+
+    for permission in ("android.permission.INTERNET", *PERMISSIONS):
+        if f'android:name="{permission}"' not in text:
+            text = re.sub(
+                r"(<manifest\b[^>]*>)",
+                rf'\1\n    <uses-permission android:name="{permission}" />',
+                text,
+                count=1,
+            )
+    for permission in REMOVED_PERMISSIONS:
+        if f'android:name="{permission}"' not in text:
+            text = re.sub(
+                r"(<manifest\b[^>]*>)",
+                rf'\1\n    <uses-permission android:name="{permission}" tools:node="remove" />',
+                text,
+                count=1,
+            )
 
     text = re.sub(r'android:label="[^"]*"', f'android:label="{APP_LABEL}"', text, count=1)
 
@@ -71,12 +138,16 @@ def patch_manifest() -> None:
     text = text.replace(tag, new_tag, 1)
 
     if "android.intent.action.SEND" not in text:
-        start = text.index(new_tag) + len(new_tag)
-        close = text.index("</activity>", start)
+        text = insert_in_activity(text, new_tag, SHARE_FILTER)
+
+    if 'android:scheme="hihulomba"' not in text:
+        text = insert_in_activity(text, new_tag, LINK_FILTER)
+
+    if "ScheduledNotificationBootReceiver" not in text:
+        close = text.index("</application>")
         line_start = text.rfind("\n", 0, close) + 1
-        # Sisipkan sebelum baris penutup bila baris itu hanya berisi spasi.
-        end = line_start if text[line_start:close].strip() == "" and line_start > start else close
-        text = text[:end] + SHARE_FILTER + text[end:]
+        end = line_start if text[line_start:close].strip() == "" else close
+        text = text[:end] + RECEIVERS + text[end:]
 
     if 'android:scheme="https"' not in text:
         if "<queries>" in text:
@@ -98,6 +169,16 @@ def patch_min_sdk() -> None:
             text, n = re.subn(r"minSdk\s*=\s*(\d+)", lambda m: f"minSdk = {max(MIN_SDK, int(m.group(1)))}", text)
         text = re.sub(r"compileSdk\s*=\s*flutter\.compileSdkVersion\b", f"compileSdk = maxOf({COMPILE_SDK}, flutter.compileSdkVersion)", text)
         text = re.sub(r"compileSdk\s*=\s*(\d+)", lambda m: f"compileSdk = {max(COMPILE_SDK, int(m.group(1)))}", text)
+        # Core library desugaring (wajib untuk flutter_local_notifications).
+        if "isCoreLibraryDesugaringEnabled" not in text:
+            text, n = re.subn(r"(compileOptions\s*\{)", r"\1\n        isCoreLibraryDesugaringEnabled = true", text, count=1)
+            if n == 0:
+                text, n = re.subn(r"(\n\s*defaultConfig\s*\{)",
+                                  "\n    compileOptions {\n        isCoreLibraryDesugaringEnabled = true\n    }\n\\1", text, count=1)
+                if n == 0:
+                    fail("blok android { compileOptions/defaultConfig } tidak ditemukan di build.gradle.kts")
+        if DESUGAR_LIB not in text:
+            text = text.rstrip() + f'\n\ndependencies {{\n    coreLibraryDesugaring("{DESUGAR_LIB}")\n}}\n'
         kts.write_text(text, encoding="utf-8")
     elif groovy.exists():
         text = groovy.read_text(encoding="utf-8")
@@ -106,10 +187,19 @@ def patch_min_sdk() -> None:
             text, n = re.subn(r"minSdkVersion\s+(\d+)", lambda m: f"minSdkVersion {max(MIN_SDK, int(m.group(1)))}", text)
         text = re.sub(r"compileSdk(?:Version)?\s+flutter\.compileSdkVersion\b", f"compileSdk Math.max({COMPILE_SDK}, flutter.compileSdkVersion)", text)
         text = re.sub(r"compileSdk(?:Version)?\s+(\d+)", lambda m: f"compileSdk {max(COMPILE_SDK, int(m.group(1)))}", text)
+        if "coreLibraryDesugaringEnabled" not in text:
+            text, n = re.subn(r"(compileOptions\s*\{)", r"\1\n        coreLibraryDesugaringEnabled true", text, count=1)
+            if n == 0:
+                text, n = re.subn(r"(\n\s*defaultConfig\s*\{)",
+                                  "\n    compileOptions {\n        coreLibraryDesugaringEnabled true\n    }\n\\1", text, count=1)
+                if n == 0:
+                    fail("blok android { compileOptions/defaultConfig } tidak ditemukan di build.gradle")
+        if DESUGAR_LIB not in text:
+            text = text.rstrip() + f"\n\ndependencies {{\n    coreLibraryDesugaring '{DESUGAR_LIB}'\n}}\n"
         groovy.write_text(text, encoding="utf-8")
     else:
         fail("android/app/build.gradle(.kts) tidak ditemukan")
-    print(f"patch_android: minSdk >= {MIN_SDK}, compileSdk >= {COMPILE_SDK} OK")
+    print(f"patch_android: minSdk >= {MIN_SDK}, compileSdk >= {COMPILE_SDK}, desugaring OK")
 
 
 LAUNCH_BACKGROUND = """<?xml version="1.0" encoding="utf-8"?>

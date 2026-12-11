@@ -5,6 +5,7 @@ import '../domain/labels.dart';
 import '../update/update_check.dart';
 import 'flows.dart';
 import 'kit.dart';
+import 'lomba_files.dart';
 import 'mascot.dart';
 import 'parts.dart';
 import 'theme.dart';
@@ -84,7 +85,7 @@ class _TodayScreenState extends State<TodayScreen> {
                 if (teams.isEmpty) {
                   return ListView(
                     padding: const EdgeInsets.fromLTRB(hPage, 8, hPage, hNavClearance),
-                    children: [...top, const Appear(index: 1, child: _Welcome())],
+                    children: [...top, const _ReviewQueue(), const Appear(index: 1, child: _Welcome())],
                   );
                 }
                 return ListView(
@@ -129,6 +130,7 @@ class _TodayScreenState extends State<TodayScreen> {
                           ),
                         ),
                     ],
+                    const _ReviewQueue(),
                     // Bagian tanpa isi disembunyikan.
                     if (stages.isNotEmpty) ...[
                       Appear(index: 4, child: const SectionTitle('Deadline terdekat')),
@@ -154,7 +156,7 @@ class _TodayScreenState extends State<TodayScreen> {
       done: false,
       needsAttachment: needs,
       onToggle: (v) => _toggle(t, v, openCount),
-      onAttach: () => attachLinkFlow(
+      onAttach: () => attachFlow(
         context,
         cardId: t['card_id'] as String,
         teamId: t['team_id'] as String,
@@ -349,6 +351,55 @@ class _Deadlines extends StatelessWidget {
           );
         },
       ),
+    );
+  }
+}
+
+/// Untuk pembimbing: tugas yang minta direview dan belum diberi masukan.
+class _ReviewQueue extends StatelessWidget {
+  const _ReviewQueue();
+
+  @override
+  Widget build(BuildContext context) {
+    return Live<Rows>(
+      stream: todayRepo.watchReviewQueue,
+      builder: (context, rows) {
+        if (rows.isEmpty) return const SizedBox.shrink();
+        return Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+          SectionTitle('Minta review', count: rows.length),
+          FlatCard(
+            padding: EdgeInsets.zero,
+            child: Column(children: [
+              for (var i = 0; i < rows.length; i++) ...[
+                if (i > 0) Divider(height: 1, indent: 66, color: context.hc.line),
+                Pressable(
+                  onTap: () => openCard(context, rows[i]['card_id'] as String),
+                  semanticLabel: 'Review ${rows[i]['title']}',
+                  child: Padding(
+                    padding: const EdgeInsets.fromLTRB(14, 12, 12, 12),
+                    child: Row(children: [
+                      const IconTile(Icons.rate_review_rounded, tone: Tone.lavender, size: 40),
+                      const SizedBox(width: 12),
+                      Expanded(
+                        child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                          Text(rows[i]['title'] as String? ?? 'Tugas', style: context.tt.titleSmall),
+                          Text(
+                            '${rows[i]['card_title'] ?? 'Lomba'} · diminta ${rows[i]['requester_name'] ?? 'anggota'}',
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: context.tt.bodySmall?.copyWith(color: context.hc.ink3),
+                          ),
+                        ]),
+                      ),
+                      Icon(Icons.chevron_right_rounded, color: context.hc.ink3),
+                    ]),
+                  ),
+                ),
+              ],
+            ]),
+          ),
+        ]);
+      },
     );
   }
 }

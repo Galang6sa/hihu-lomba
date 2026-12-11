@@ -8,6 +8,8 @@ import 'package:powersync/powersync.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 
 import '../app_config.dart';
+import '../services/push.dart';
+import '../services/reminders.dart';
 import 'schema.dart';
 
 /// Database lokal (satu instance untuk seluruh app).
@@ -64,6 +66,9 @@ Future<int> pendingUploadCount() async => (await db.getUploadQueueStats()).count
 /// Logout menghapus semua data lokal (termasuk antrian yang belum terkirim).
 /// UI wajib memperingatkan pengguna dulu jika pendingUploadCount() > 0.
 Future<void> signOut() async {
+  // Lepas token push selagi sesi masih ada, lalu hapus jadwal pengingat.
+  await stopPush();
+  await stopReminders();
   try {
     await GoogleSignIn.instance.signOut();
   } catch (e) {
@@ -89,6 +94,27 @@ final List<RegExp> _fatalCodes = [
   RegExp(r'^42703$'),
   RegExp(r'^PGRST204$'),
 ];
+
+/// Kejadian yang layak dikirimi push: tugas diberikan ke orang lain, masukan
+/// atau komentar pada tugas, dan permintaan review pembimbing.
+void _collectPushEvent(CrudEntry op, List<Map<String, String>> events) {
+  final data = op.opData;
+  if (data == null || op.op == UpdateType.delete) return;
+  if (op.table == 'tasks') {
+    final assignee = data['assignee_id'];
+    if (assignee is String && assignee != currentUserId) {
+      events.add({'type': 'ditugaskan', 'task_id': op.id});
+    }
+    if (data['review_requested_at'] is String) {
+      events.add({'type': 'review', 'task_id': op.id});
+    }
+  } else if (op.table == 'notes' && op.op == UpdateType.put) {
+    final kind = data['kind'];
+    if (data['task_id'] is String && (kind == 'masukan' || kind == 'komentar')) {
+      events.add({'type': 'masukan', 'note_id': op.id});
+    }
+  }
+}
 
 class SupabaseConnector extends PowerSyncBackendConnector {
   @override
@@ -117,8 +143,10 @@ class SupabaseConnector extends PowerSyncBackendConnector {
 
     final rest = supabase.rest;
     CrudEntry? lastOp;
+    final events = <Map<String, String>>[];
     try {
       for (final op in transaction.crud) {
+        _collectPushEvent(op, events);
         lastOp = op;
         final table = rest.from(op.table);
         switch (op.op) {
@@ -133,6 +161,7 @@ class SupabaseConnector extends PowerSyncBackendConnector {
         }
       }
       await transaction.complete();
+      notifyEvents(events);
     } on PostgrestException catch (e) {
       final code = e.code;
       if (code != null && _fatalCodes.any((re) => re.hasMatch(code))) {

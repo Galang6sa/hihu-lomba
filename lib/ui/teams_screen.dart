@@ -3,8 +3,10 @@ import 'package:flutter/services.dart';
 
 import '../data/backend.dart';
 import '../data/repositories.dart';
+import '../services/links.dart';
 import 'flows.dart';
 import 'kit.dart';
+import 'manage.dart';
 import 'mascot.dart';
 import 'parts.dart';
 import 'sync_sheet.dart';
@@ -198,6 +200,15 @@ class _TeamScreenState extends State<TeamScreen> {
                             onPressed: () => Navigator.maybePop(context),
                           ),
                           const Spacer(),
+                          CircleIconButton(
+                            icon: Icons.delete_outline_rounded,
+                            tooltip: 'Tempat sampah',
+                            onPressed: () => Navigator.push(
+                              context,
+                              MaterialPageRoute<void>(builder: (_) => TrashScreen(teamId: widget.teamId)),
+                            ),
+                          ),
+                          const SizedBox(width: 8),
                           CircleIconButton(
                             icon: Icons.group_rounded,
                             tooltip: 'Anggota dan kode tim',
@@ -482,18 +493,29 @@ class MembersScreen extends StatelessWidget {
                       Text(pretty, style: context.tt.displayMedium?.copyWith(color: Brand.lime, letterSpacing: 4)),
                       const SizedBox(height: 4),
                       Text(
-                        'Anggota baru membuka Tim > Gabung, lalu mengetik kode ini.',
+                        'Kirim link undangan ke anggota baru, atau minta mereka mengetik kode ini di tombol + > Gabung.',
                         style: context.tt.bodyMedium?.copyWith(color: hc.onAnchorMuted),
                       ),
                       const SizedBox(height: 14),
                       Wrap(spacing: 8, runSpacing: 8, children: [
                         PillButton(
-                          label: 'Salin kode',
-                          icon: Icons.content_copy_rounded,
+                          label: 'Kirim lewat WA',
+                          icon: Icons.send_rounded,
                           kind: PillKind.accent,
                           onPressed: () async {
-                            await Clipboard.setData(ClipboardData(text: code));
-                            if (context.mounted) showMessage(context, 'Kode tim disalin');
+                            final name = rows.first['name'] as String? ?? 'tim';
+                            final ok = await shareToWhatsApp(inviteMessage(what: 'tim $name', codeOrToken: code));
+                            if (!ok && context.mounted) showMessage(context, 'WhatsApp tidak bisa dibuka');
+                          },
+                        ),
+                        PillButton(
+                          label: 'Salin',
+                          icon: Icons.content_copy_rounded,
+                          kind: PillKind.onAnchor,
+                          onPressed: () async {
+                            final name = rows.first['name'] as String? ?? 'tim';
+                            await Clipboard.setData(ClipboardData(text: inviteMessage(what: 'tim $name', codeOrToken: code)));
+                            if (context.mounted) showMessage(context, 'Undangan disalin');
                           },
                         ),
                         if (myRole == 'ketua')

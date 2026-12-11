@@ -1,19 +1,21 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:url_launcher/url_launcher.dart';
 
-import '../data/backend.dart';
 import '../data/repositories.dart';
+import '../services/app_events.dart';
+import '../services/push.dart';
+import '../services/reminders.dart';
 import '../update/update_check.dart';
+import 'account_screen.dart';
 import 'cards_screen.dart';
 import 'flows.dart';
 import 'kit.dart';
-import 'mascot.dart';
 import 'share_intake.dart';
-import 'sync_sheet.dart';
 import 'teams_screen.dart';
 import 'theme.dart';
 import 'today_screen.dart';
-import 'widgets.dart';
 
 /// Kerangka utama: tiga tab + tombol tambah, di nav mengambang bawah
 /// (jangkauan jempol, Fitts's Law). Pola tab bawah dipakai karena sudah akrab
@@ -37,7 +39,56 @@ class _HomeShellState extends State<HomeShell> {
     checkForUpdate().then((update) {
       if (mounted && update != null) setState(() => _update = update);
     });
+    pendingOpenCard.addListener(_handleOpenCard);
+    pendingJoinCode.addListener(_handleJoinCode);
+    unawaited(_startServices());
+    // Notifikasi atau link yang membuka app sebelum layar ini siap.
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      _handleOpenCard();
+      _handleJoinCode();
+    });
   }
+
+  @override
+  void dispose() {
+    pendingOpenCard.removeListener(_handleOpenCard);
+    pendingJoinCode.removeListener(_handleJoinCode);
+    super.dispose();
+  }
+
+  /// Layanan yang butuh login: pengingat, push, dan pembersihan berkas offline.
+  Future<void> _startServices() async {
+    startReminderSync();
+    unawaited(rescheduleReminders());
+    unawaited(offlineFiles.cleanUp());
+    await startPush();
+  }
+
+  void _handleOpenCard() {
+    final cardId = pendingOpenCard.value;
+    if (cardId == null || !mounted) return;
+    pendingOpenCard.value = null;
+    unawaited(openCard(context, cardId));
+  }
+
+  void _handleJoinCode() {
+    final code = pendingJoinCode.value;
+    if (code == null || !mounted) return;
+    pendingJoinCode.value = null;
+    unawaited(joinFromLink(context, code));
+  }
+
+  void _openAccount() => Navigator.push(
+        context,
+        MaterialPageRoute<void>(
+          builder: (_) => AccountScreen(
+            onUpdate: (update) {
+              setState(() => _update = update);
+              unawaited(_openUpdate(update));
+            },
+          ),
+        ),
+      );
 
   Future<void> _openUpdate(AvailableUpdate update) async {
     final ok = await launchUrl(Uri.parse(update.url), mode: LaunchMode.externalApplication);
@@ -58,7 +109,7 @@ class _HomeShellState extends State<HomeShell> {
                     update: _update,
                     onUpdate: _openUpdate,
                     onDismissUpdate: () => setState(() => _update = null),
-                    onProfile: () => showProfileSheet(context),
+                    onProfile: _openAccount,
                   ),
                   const CardsScreen(),
                   const TeamsScreen(),
@@ -193,72 +244,4 @@ class _NavItem extends StatelessWidget {
       ),
     );
   }
-}
-
-/// Profil: siapa yang login, status kiriman, dan keluar.
-Future<void> showProfileSheet(BuildContext context) async {
-  final pending = await pendingUploadCount();
-  if (!context.mounted) return;
-  final email = supabase.auth.currentUser?.email ?? '';
-  final action = await showHihuSheet<String>(
-    context,
-    builder: (sheetContext) => Live<String?>(
-      stream: todayRepo.watchMyName,
-      builder: (context, name) => SheetBody(
-        leading: Avatar(name ?? email, size: 72),
-        title: name ?? 'Akunku',
-        message: email,
-        children: [
-          FlatCard(
-            padding: const EdgeInsets.all(14),
-            onTap: () => Navigator.pop(sheetContext, 'sync'),
-            child: Row(children: [
-              IconTile(
-                pending > 0 ? Icons.sync_rounded : Icons.cloud_done_rounded,
-                tone: pending > 0 ? Tone.blue : Tone.lime,
-                size: 40,
-              ),
-              const SizedBox(width: 12),
-              Expanded(
-                child: Text(
-                  pending > 0
-                      ? '$pending perubahan menunggu dikirim. Akan terkirim otomatis saat online.'
-                      : 'Semua perubahanmu sudah terkirim.',
-                  style: context.tt.bodyMedium,
-                ),
-              ),
-              Icon(Icons.chevron_right_rounded, color: context.hc.ink3),
-            ]),
-          ),
-        ],
-        actions: [
-          PillButton(
-            label: 'Keluar dari akun',
-            icon: Icons.logout_rounded,
-            kind: PillKind.danger,
-            large: true,
-            expand: true,
-            onPressed: () => Navigator.pop(sheetContext, 'logout'),
-          ),
-        ],
-      ),
-    ),
-  );
-  if (action == 'sync' && context.mounted) {
-    await showSyncSheet(context);
-    return;
-  }
-  if (action != 'logout' || !context.mounted) return;
-  final ok = await confirmDialog(
-    context,
-    title: 'Keluar dari akun?',
-    message: pending > 0
-        ? '$pending perubahan belum terkirim dan akan HILANG jika kamu keluar sekarang. '
-            'Sambungkan internet dulu supaya terkirim.'
-        : 'Data di HP ini dihapus. Data tim tetap aman di server.',
-    confirm: pending > 0 ? 'Tetap keluar' : 'Keluar',
-    pose: pending > 0 ? Pose.panik : Pose.tidur,
-    who: Cast.heksa,
-  );
-  if (ok) await signOut();
 }

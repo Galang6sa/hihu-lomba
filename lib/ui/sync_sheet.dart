@@ -61,6 +61,13 @@ String _syncMessage(SyncState state) => switch (state) {
 String? _syncHint(Object error) {
   final text = error.toString();
   final jwks = '${AppConfig.supabaseUrl}/auth/v1/.well-known/jwks.json';
+  // Paling sering: audience "authenticated" belum diterima instance PowerSync
+  // (deteksi otomatis Supabase tidak jalan, mis. karena koneksi lewat pooler).
+  if (text.contains('"aud"') || text.contains("'aud'") || text.contains('audience')) {
+    return 'PowerSync belum menerima token dari Supabase. Di dashboard PowerSync > Client Auth: '
+        'centang "Use Supabase Auth", isi JWKS URI $jwks, lalu tambahkan "authenticated" di JWT Audience. '
+        'Klik Save and Deploy, tunggu selesai, lalu tekan Sambung ulang.';
+  }
   if (text.contains('PSYNC_S21') || text.contains('401') || text.contains('Unauthorized') ||
       text.toLowerCase().contains('jwt') || text.contains('kid')) {
     return 'PowerSync menolak token login. Di dashboard PowerSync > Client Auth, pastikan "Use Supabase Auth" aktif '

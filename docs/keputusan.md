@@ -174,7 +174,7 @@ MVP dibagi dua: inti (yang dibangun pertama) dan akhir (tepat setelah inti dipak
 | Build dan rilis otomatis di GitHub, banner versi baru di app | MVP inti |
 | Pengingat lokal deadline (tanpa izin alarm tepat waktu) | MVP inti |
 | Tombol "Tambah ke kalender" dan "Pasang alarm" (diserahkan ke app bawaan) | MVP akhir |
-| Push FCM untuk 2–3 kejadian: ditugaskan, dikomentari, deadline dekat | MVP akhir |
+| Push FCM untuk 3 kejadian: ditugaskan, masukan pada tugas, minta review (deadline lewat pengingat lokal) | MVP akhir |
 | Ajakan ketemu (polling waktu) | MVP akhir |
 | "Minta review" ke pembimbing pada to-do atau file | MVP akhir |
 | Panduan penghemat baterai untuk HP Xiaomi, Oppo, Vivo, Realme | MVP akhir |
@@ -205,6 +205,21 @@ Topik 5–9 memakai pilihan di bawah sampai data pemakaian membantahnya. Prinsip
 
 Sumber: [Scope Google Drive API](https://developers.google.com/workspace/drive/api/guides/api-specific-auth), [Ketentuan tambahan Gemini API](https://ai.google.dev/gemini-api/terms).
 
+## Keputusan implementasi MVP akhir (11 Des 2026)
+
+Semua fitur MVP akhir sudah dibangun kecuali panduan penghemat baterai. Pilihan yang diambil:
+
+| Hal | Keputusan | Alasan |
+| --- | --- | --- |
+| Pengingat deadline | Dijadwalkan di HP (tanpa server, tanpa izin alarm tepat waktu): H-n dan hari-H untuk tugasku dan tahap lomba, jam dan H-n bisa diatur di Akun. Izin notifikasi diminta saat pertama memasang deadline | Jalan tanpa sinyal dan tanpa biaya; izin diminta saat jelas gunanya |
+| Push | Hanya kabar dari orang lain (ditugaskan, minta review, masukan). App mengirim kejadian ke Edge Function `kirim-notifikasi` setelah perubahan sampai di server; function memeriksa pengirim lewat RLS. Opsional: tanpa Firebase, app tetap jalan | Deadline sudah ditangani pengingat lokal, jadi push tidak perlu jadwal di server |
+| Link undangan | Halaman statis di GitHub Pages (`docs/gabung/`) membuka app lewat skema `hihulomba://`; kode tetap tertulis di pesan untuk diketik manual | Gratis, tanpa domain dan tanpa verifikasi App Links; konfirmasi sebelum bergabung mencegah salah gabung |
+| Hapus lomba | Ketua memindahkan ke tempat sampah; pulihkan atau hapus permanen; pg_cron menghapus otomatis setelah 30 hari | Salah hapus bisa diperbaiki; anggota biasa cukup mengarsipkan |
+| Minta review | Per tugas. "Sudah direview" = ada masukan pembimbing setelah permintaan, jadi pembimbing tidak perlu hak menulis tugas | RLS pembimbing tetap sempit (hanya menambah komentar/masukan) |
+| Berkas offline | Simpan per berkas atas pilihan pengguna, dibersihkan saat lomba diarsipkan, dihapus, atau berkasnya dihapus; total ukurannya tampil di Akun | Batas angka ditentukan setelah melihat pemakaian |
+| Kalender dan alarm | Diserahkan ke app bawaan lewat intent; alarm hanya untuk deadline dalam 24 jam | Tanpa izin kalender atau alarm tepat waktu |
+| Sinkron PowerSync | Client Auth wajib menerima audience `authenticated` | Tanpa itu sinkron ditolak (`PSYNC_S2105`) jika koneksi database lewat pooler |
+
 ## Risiko utama
 
 Risiko terbesar bukan teknis: tim kembali ke grup WA karena mengisi aplikasi terasa lebih lambat.
@@ -219,7 +234,7 @@ Risiko terbesar bukan teknis: tim kembali ke grup WA karena mengisi aplikasi ter
 | Batas 20 perangkat di limited distribution | Tamu ikut memakai kuota perangkat | Pembimbing lewat web; hitung perangkat sebelum mengundang tamu |
 | Keystore rilis hilang | App yang terpasang tidak bisa di-update; semua orang harus pasang ulang | Simpan file keystore dan password di dua tempat terpisah, di luar repo |
 | Kode di repo publik | Mudah ditiru saat jadi produk berbayar | Repo kode privat + repo rilis publik, paling lambat sebelum fase berbayar |
-| Notifikasi telat di HP Xiaomi, Oppo, Vivo, Realme | Pengingat tidak sampai | Panduan mematikan optimasi baterai; alarm penting diserahkan ke app Jam |
+| Notifikasi telat di HP Xiaomi, Oppo, Vivo, Realme | Pengingat tidak sampai | Panduan mematikan optimasi baterai (belum dibuat); alarm penting diserahkan ke app Jam |
 | Paket gratis nonaktif setelah 1 minggu tidak dipakai | Aplikasi tidak bisa sinkron setelah masa sepi | Aktifkan ulang Supabase dan PowerSync dari dashboard |
 | Tidak ada backup otomatis | Data hilang permanen jika terjadi kesalahan | Backup manual berkala |
 | Kuota file 1 GB | Upload gagal saat file menumpuk | Utamakan link Drive untuk file besar; pantau pemakaian |
@@ -231,5 +246,6 @@ Risiko terbesar bukan teknis: tim kembali ke grup WA karena mengisi aplikasi ter
 - [ ] Angka batas file offline per HP, setelah melihat pemakaian nyata.
 - [ ] Siapa yang mendaftarkan test user Google dan mengotorisasi perangkat setiap ada tamu baru?
 - [ ] Apakah pembimbing butuh notifikasi email, karena tidak memasang app?
+- [ ] Berkas unggahan lomba yang terhapus otomatis setelah 30 hari masih tertinggal di Storage: perlu pembersih berkala?
 - [ ] Jenis lomba lain yang sering diikuti tim (mis. desain, debat, video) dan perlu template sendiri.
 - [ ] Siapa yang membayar saat jadi produk: tim, atau kampus/ormawa untuk rekap prestasi?

@@ -56,7 +56,9 @@ Workflow **Terapkan update.md** menggambar ulang ikon dan pratinjaunya, lalu men
 | Folder / file | Isi |
 | --- | --- |
 | `.github/workflows/` | `android.yml` (build + rilis APK), `update.yml` (terapkan update.md), `database.yml` (tes DB), `deploy-supabase.yml` (deploy manual) |
-| `tool/patch_android.py` | Menyesuaikan `android/` hasil `flutter create` (izin internet, terima share dari WA, nama app, minSdk) |
+| `tool/patch_android.py` | Menyesuaikan `android/` hasil `flutter create` (izin, terima share dari WA, link undangan, pengingat, nama app, minSdk) |
+| `docs/gabung/` | Halaman link undangan (GitHub Pages) yang membuka app |
+| `supabase/functions/kirim-notifikasi/` | Edge Function pengirim push FCM |
 | `tool/buat_keystore.sh` | Membuat keystore rilis sekali saja + menampilkan SHA-1 untuk Google Sign-In |
 | `tool/mascot.py` | Sumber trio maskot dan ikon app: menulis `lib/ui/mascot_data.dart`, `assets/launcher/`, dan `docs/gambar/` |
 | `tool/apply_update.py`, `tool/make_update.py` | Menerapkan dan membuat `update.md` |
@@ -69,6 +71,7 @@ Workflow **Terapkan update.md** menggambar ulang ikon dan pratinjaunya, lalu men
 | `lib/data/` | Skema lokal, koneksi Supabase/PowerSync, semua akses data (`repositories.dart`) |
 | `lib/domain/` | Template per jenis lomba (kategori, tahapan, persyaratan, berkas), label, progres |
 | `lib/ui/` | Design system (`theme.dart`, `kit.dart`, `mascot.dart`) dan layar: masuk, Hari ini, Lomba, Tim, Card, Simpan dari WA |
+| `lib/services/` | Pengingat lokal, push, link undangan, kalender dan alarm |
 | `lib/update/` | Cek versi baru di GitHub Releases |
 | `test/` | Tes logika (progres, template) |
 
@@ -86,7 +89,7 @@ commit folder `android/` sendiri, workflow tetap memakainya dan hanya menjalanka
 - Undangan tamu/pembimbing dari menu card: token sekali pakai, berlaku 7 hari, akses bisa dicabut
 - Card dari template jenis lomba (karya tulis, hackathon, business plan, lainnya): kategori, tahapan, persyaratan administrasi, dan berkas wajib dibuat otomatis
 - Status card dengan hasil wajib saat selesai, objektif, timeline tahapan (lolos/gugur)
-- To-do per kategori: penugasan, tenggat, centang, hapus; persyaratan selesai saat link lampiran ditambahkan
+- To-do per kategori: penugasan, tenggat, centang, hapus; persyaratan selesai saat file atau link dilampirkan
 - Catatan dan keputusan (tidak bisa diedit, bisa disematkan)
 - **Simpan dari WhatsApp**: tahan pesan > Bagikan > Hihu Lomba > pilih card > simpan sebagai catatan/keputusan
 - Beranda "Hari ini": tugasku, deadline terdekat, card yang di-pin; bagian "Lomba dari tim lain" di tab Tim
@@ -95,9 +98,25 @@ commit folder `android/` sendiri, workflow tetap memakainya dan hanya menjalanka
 - Status sinkron di beranda: Tersinkron, Menyinkron, Offline, atau **Gagal sinkron**. Ketuk untuk melihat alasannya,
   menyambung ulang, dan menyalin info diagnosa. Bagian layar yang gagal tampil menunjukkan pesan error yang bisa disalin
 
-Belum ada (urutan berikutnya sesuai dokumen keputusan): pengingat lokal deadline, link undangan yang langsung membuka app,
-push notification FCM, "Tambah ke kalender" dan "Pasang alarm", layar ajakan ketemu (tabelnya sudah ada),
-unggah file ke Storage (aturan bucket sudah ada), Google Drive Picker, rekap prestasi, web pembimbing.
+- **Kelola isi lomba**: ganti nama lomba, tugas, dan tahap; urutkan dan hapus tahap; atur kategori tugas
+  (tambah, ganti nama, urutkan, hapus); pindahkan tugas antar kategori
+- **Tempat sampah**: ketua menghapus lomba ke tempat sampah (ikon di halaman tim), bisa dipulihkan,
+  terhapus permanen otomatis setelah 30 hari (pg_cron di Supabase)
+- **Berkas**: unggah file (maks. 20 MB) atau tempel link per kategori; persyaratan bisa dilampiri file;
+  unggahan bisa **disimpan offline** dan dibersihkan otomatis saat lomba diarsipkan atau dihapus
+- **Pengingat deadline** di HP (tanpa server): H-1/2/3/7 dan hari-H untuk tugasku dan tahap lomba, jam bisa diatur;
+  izin notifikasi diminta saat pertama kali memasang deadline
+- **Tambah ke kalender** dan **Pasang alarm** (lewat app kalender dan jam bawaan HP) dari tugas, tahap, dan ajakan ketemu
+- **Ajakan ketemu**: 2–4 pilihan waktu, anggota menandai yang bisa, satu waktu ditetapkan, lalu tambah ke kalender
+- **Minta review pembimbing**: anggota meminta review satu tugas; pembimbing melihat antreannya di Hari ini dan
+  menjawab dengan masukan yang tampil di Ringkasan lomba
+- **Link undangan**: kode tim dan token tamu/pembimbing dikirim lewat WA sebagai link yang langsung membuka app
+  (butuh GitHub Pages, lihat setup)
+- **Notifikasi push** (opsional, butuh Firebase): saat ditugaskan, diminta review, atau mendapat masukan
+- **Layar Akun**: ganti nama, daftar tim, prestasi, tema terang/gelap, pengaturan pengingat, status sinkron,
+  ukuran berkas offline, cek pembaruan, laporkan masalah, keluar
+
+Belum ada: Google Drive Picker, rekap prestasi untuk dibagikan, web pembimbing.
 
 ## Setup sekali jalan
 
@@ -131,7 +150,10 @@ Jangan jalankan file di `supabase/tests/` pada project sungguhan; itu hanya untu
 
 1. Buat akun dan instance di powersync.com (paket gratis, tanpa kartu).
 2. Sambungkan ke database Supabase memakai role `powersync_role` dan password dari langkah 2.4.
-3. Pada bagian autentikasi klien, pilih **Use Supabase Auth**.
+3. Di **Client Auth**: centang **Use Supabase Auth**, isi **JWKS URI**
+   `https://<project-ref>.supabase.co/auth/v1/.well-known/jwks.json`, dan tambahkan `authenticated` di **JWT Audience**,
+   lalu **Save and Deploy**. Tanpa audience ini sinkron ditolak dengan `PSYNC_S2105 Unexpected "aud"` (deteksi otomatis
+   Supabase tidak jalan jika koneksi database lewat alamat pooler).
 4. Tempel isi `powersync/sync-config.yaml` ke bagian sync config, validasi, lalu deploy.
    (Lakukan setelah migration diterapkan, karena aturannya membaca tabel.)
 5. Catat URL instance.
@@ -173,6 +195,7 @@ Settings > Secrets and variables > Actions.
 | Variable | `GOOGLE_WEB_CLIENT_ID` | Client ID Web dari langkah 5.2 |
 | Variable | `SUPABASE_PROJECT_REF` | Project ID Supabase |
 | Variable | `RELEASE_REPO` | Hanya untuk opsi repo privat |
+| Variable | `FIREBASE_API_KEY`, `FIREBASE_APP_ID`, `FIREBASE_SENDER_ID`, `FIREBASE_PROJECT_ID` | Opsional, untuk push (langkah 7) |
 | Secret | `ANDROID_KEYSTORE_BASE64` | Isi file `.base64.txt` dari langkah 4 |
 | Secret | `ANDROID_KEYSTORE_PASSWORD` | Password keystore |
 | Secret | `ANDROID_KEY_ALIAS` | `hihu` |
@@ -184,7 +207,23 @@ Settings > Secrets and variables > Actions.
 Lalu: Actions > **Deploy Supabase** > Run workflow (menerapkan migration), deploy sync config PowerSync,
 dan Actions > **Build Android** > Run workflow.
 
-### 7. Bagikan APK ke tim (tanpa Play Store)
+### 7. Fitur opsional: link undangan dan notifikasi push
+
+**Link undangan (gratis, 1 menit).** Settings > Pages > Source: **Deploy from a branch**, branch `main`, folder `/docs`.
+Halaman `docs/gabung/` lalu tersedia di `https://<pemilik>.github.io/<repo>/gabung/` dan membuka app lewat
+`hihulomba://gabung`. Tanpa ini, link tetap terkirim tetapi tidak terbuka; kode di pesannya masih bisa diketik.
+
+**Notifikasi push (gratis, ±10 menit).** Pengingat deadline jalan tanpa ini; push hanya untuk kabar dari orang lain.
+
+1. Buat project di console.firebase.google.com (tanpa Google Analytics juga boleh).
+2. Tambah app **Android** dengan package `com.hihu.hihu_lomba`. File `google-services.json` tidak perlu diunggah ke repo.
+3. Project settings > General > app Android: salin **API key**, **App ID**, **Project number** (sender ID), dan **Project ID**
+   ke Variables GitHub `FIREBASE_API_KEY`, `FIREBASE_APP_ID`, `FIREBASE_SENDER_ID`, `FIREBASE_PROJECT_ID`.
+4. Project settings > Service accounts > **Generate new private key**. Isi file JSON-nya disimpan sebagai secret Supabase
+   (Edge Functions > Secrets) bernama `FCM_SERVICE_ACCOUNT`. Jangan commit file ini.
+5. Jalankan **Deploy Supabase** (men-deploy function `kirim-notifikasi`) lalu **Build Android**.
+
+### 8. Bagikan APK ke tim (tanpa Play Store)
 
 Sejak 30 September 2026, HP Android bersertifikat di Indonesia hanya memasang app dari developer terdaftar.
 Untuk tim kecil, pakai akun **limited distribution** gratis di Android Developer Console (maksimal 20 perangkat):

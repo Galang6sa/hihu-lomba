@@ -123,6 +123,8 @@ final schema = Schema([
     Column.text('done_at'),
     Column.text('done_by'),
     Column.integer('requires_attachment'),
+    Column.text('review_requested_at'),
+    Column.text('review_requested_by'),
     Column.text('created_by'),
     Column.text('updated_by'),
     Column.text('deleted_at'),
@@ -196,5 +198,16 @@ final schema = Schema([
     Column.text('operation'),
     Column.text('message'),
     Column.text('created_at'),
+  ]),
+  // Pengaturan di HP ini saja (tema, pengingat). id = nama pengaturan.
+  Table.localOnly('app_settings', [
+    Column.text('value'),
+  ]),
+  // Berkas yang disimpan offline di HP ini. id = id baris files.
+  Table.localOnly('offline_files', [
+    Column.text('card_id'),
+    Column.text('local_path'),
+    Column.integer('size_bytes'),
+    Column.text('saved_at'),
   ]),
 ]);

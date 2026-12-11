@@ -3,6 +3,8 @@ import 'package:supabase_flutter/supabase_flutter.dart';
 
 import '../auth/google_auth.dart';
 import '../data/backend.dart';
+import '../data/repositories.dart';
+import 'account_screen.dart';
 import 'home_shell.dart';
 import 'kit.dart';
 import 'mascot.dart';
@@ -14,13 +16,17 @@ class HihuApp extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return MaterialApp(
-      title: 'Hihu Lomba',
-      debugShowCheckedModeBanner: false,
-      theme: buildTheme(Brightness.light),
-      darkTheme: buildTheme(Brightness.dark),
-      themeMode: ThemeMode.system,
-      home: const AuthGate(),
+    // Tema dari layar Akun (tersimpan di HP). Sebelum terbaca: ikut HP.
+    return StreamBuilder<String?>(
+      stream: accountRepo.watchSetting(settingTheme),
+      builder: (context, snapshot) => MaterialApp(
+        title: 'Hihu Lomba',
+        debugShowCheckedModeBanner: false,
+        theme: buildTheme(Brightness.light),
+        darkTheme: buildTheme(Brightness.dark),
+        themeMode: themeModeOf(snapshot.data),
+        home: const AuthGate(),
+      ),
     );
   }
 }

@@ -8,10 +8,16 @@ import '../domain/labels.dart';
 import '../domain/progress.dart';
 import '../domain/templates.dart';
 import '../domain/text_clean.dart';
+import '../services/device_actions.dart';
+import '../services/links.dart';
 import 'flows.dart';
 import 'kit.dart';
+import 'lomba_files.dart';
+import 'manage.dart';
 import 'mascot.dart';
 import 'parts.dart';
+import 'polls.dart';
+import 'reminder_prompt.dart';
 import 'sync_sheet.dart';
 import 'theme.dart';
 import 'visuals.dart';
@@ -71,10 +77,14 @@ class CardScreen extends StatelessWidget {
             // perubahan dikirim.
             final waitingSync = role == null && card['team_name'] == null;
             final mine = card['created_by'] == currentUserId;
-            return _CardView(
-              card: card,
-              role: role ?? (waitingSync && mine ? 'anggota' : null),
-              waitingSync: waitingSync,
+            return Live<String?>(
+              stream: () => teamRepo.watchMyRole(teamId),
+              builder: (context, teamRole) => _CardView(
+                card: card,
+                role: role ?? (waitingSync && mine ? 'anggota' : null),
+                waitingSync: waitingSync,
+                isLeader: teamRole == 'ketua',
+              ),
             );
           },
         );
@@ -84,9 +94,12 @@ class CardScreen extends StatelessWidget {
 }
 
 class _CardView extends StatelessWidget {
-  const _CardView({required this.card, required this.role, this.waitingSync = false});
+  const _CardView({required this.card, required this.role, this.waitingSync = false, this.isLeader = false});
 
   final Map<String, dynamic> card;
+
+  /// Ketua tim: boleh memindahkan lomba ke tempat sampah.
+  final bool isLeader;
 
   /// Data tim lomba ini belum tersinkron ke HP.
   final bool waitingSync;
@@ -114,6 +127,8 @@ class _CardView extends StatelessWidget {
           const SheetOption('invite_tamu', 'Undang tamu', Icons.person_add_alt_1_rounded,
               subtitle: 'Orang luar tim yang ikut lomba ini saja', tone: Tone.lavender),
         ],
+        if (_canWrite)
+          const SheetOption('rename', 'Ganti nama lomba', Icons.edit_rounded, tone: Tone.blue),
         if (_isMember || role == 'tamu')
           SheetOption(
             'archive',
@@ -121,6 +136,9 @@ class _CardView extends StatelessWidget {
             _archived ? Icons.unarchive_rounded : Icons.inventory_2_rounded,
             subtitle: _archived ? null : 'Jadi baca-saja, bisa dipulihkan kapan saja',
           ),
+        if (isLeader && !waitingSync)
+          const SheetOption('trash', 'Hapus lomba', Icons.delete_outline_rounded,
+              subtitle: 'Ke tempat sampah, terhapus permanen setelah 30 hari', danger: true),
       ],
     );
     if (choice == null || !context.mounted) return;
@@ -131,12 +149,20 @@ class _CardView extends StatelessWidget {
         await inviteToCard(context, teamId: _teamId, cardId: _cardId, kind: 'pembimbing');
       case 'invite_tamu':
         await inviteToCard(context, teamId: _teamId, cardId: _cardId, kind: 'tamu');
+      case 'rename':
+        final title = await askText(context, title: 'Ganti nama lomba', initial: card['title'] as String?, confirm: 'Simpan');
+        if (title != null && context.mounted) await runAction(context, () => cardRepo.rename(_cardId, title));
       case 'archive':
-        await runAction(
+        final ok = await runAction(
           context,
           () => cardRepo.setArchived(_cardId, !_archived),
           success: _archived ? 'Lomba dipulihkan' : 'Lomba diarsipkan',
         );
+        // Salinan berkas offline lomba yang diarsipkan dibersihkan.
+        if (ok && !_archived) await offlineFiles.cleanUp();
+      case 'trash':
+        final moved = await moveToTrashFlow(context, cardId: _cardId, title: card['title'] as String? ?? 'lomba ini');
+        if (moved && context.mounted) Navigator.maybePop(context);
     }
   }
 
@@ -233,7 +259,13 @@ class _CardView extends StatelessWidget {
             ),
             Expanded(
               child: TabBarView(children: [
-                _SummaryTab(card: card, readOnly: !_canWrite, canManagePeople: _isMember && !_archived),
+                _SummaryTab(
+                  card: card,
+                  readOnly: !_canWrite,
+                  canManagePeople: _isMember && !_archived,
+                  isMember: _isMember && !_archived,
+                  isAdvisor: role == 'pembimbing' && !_archived,
+                ),
                 _TasksTab(cardId: _cardId, teamId: _teamId, readOnly: !_canWrite),
                 _NotesTab(
                   cardId: _cardId,
@@ -335,21 +367,32 @@ Future<void> inviteToCard(BuildContext context, {required String teamId, require
             ),
           ),
           const SizedBox(height: 16),
-          step(1, 'Salin token ini dan kirim ke $who lewat WA.'),
-          step(2, 'Dia masuk Hihu Lomba dengan Gmail-nya, lalu buka Tim > Gabung.'),
-          step(3, 'Tempel token. Berlaku 7 hari dan hanya untuk satu orang.'),
+          step(1, 'Kirim undangan ini ke $who lewat WA.'),
+          step(2, 'Dia memasang Hihu Lomba dan masuk dengan Gmail-nya.'),
+          step(3, 'Dia membuka link-nya, atau menempel token di tombol + > Gabung. Berlaku 7 hari, untuk satu orang.'),
         ],
         actions: [
           PillButton(
-            label: 'Salin token',
-            icon: Icons.content_copy_rounded,
+            label: 'Kirim lewat WA',
+            icon: Icons.send_rounded,
             kind: PillKind.accent,
             large: true,
             expand: true,
             onPressed: () async {
-              await Clipboard.setData(ClipboardData(text: token!));
+              final ok = await shareToWhatsApp(inviteMessage(what: 'sebagai $who lomba', codeOrToken: token!));
               if (sheetContext.mounted) Navigator.pop(sheetContext);
-              if (context.mounted) showMessage(context, 'Token disalin');
+              if (!ok && context.mounted) showMessage(context, 'WhatsApp tidak bisa dibuka');
+            },
+          ),
+          PillButton(
+            label: 'Salin undangan',
+            icon: Icons.content_copy_rounded,
+            kind: PillKind.soft,
+            expand: true,
+            onPressed: () async {
+              await Clipboard.setData(ClipboardData(text: inviteMessage(what: 'sebagai $who lomba', codeOrToken: token!)));
+              if (sheetContext.mounted) Navigator.pop(sheetContext);
+              if (context.mounted) showMessage(context, 'Undangan disalin');
             },
           ),
         ],
@@ -363,11 +406,23 @@ Future<void> inviteToCard(BuildContext context, {required String teamId, require
 // ---------------------------------------------------------------------------
 
 class _SummaryTab extends StatelessWidget {
-  const _SummaryTab({required this.card, required this.readOnly, required this.canManagePeople});
+  const _SummaryTab({
+    required this.card,
+    required this.readOnly,
+    required this.canManagePeople,
+    required this.isMember,
+    required this.isAdvisor,
+  });
 
   final Map<String, dynamic> card;
   final bool readOnly;
   final bool canManagePeople;
+
+  /// Anggota tim (ajakan ketemu khusus anggota).
+  final bool isMember;
+
+  /// Pembimbing lomba ini (bisa menjawab permintaan review).
+  final bool isAdvisor;
 
   String get _cardId => card['id'] as String;
 
@@ -520,6 +575,7 @@ class _SummaryTab extends StatelessWidget {
                             for (var i = 0; i < stages.length; i++)
                               _StageRow(
                                 stage: stages[i],
+                                cardTitle: card['title'] as String? ?? 'Lomba',
                                 first: i == 0,
                                 last: i == stages.length - 1,
                                 current: stages[i]['id'] == progress.stageId,
@@ -528,6 +584,9 @@ class _SummaryTab extends StatelessWidget {
                           ]),
                         ),
                 ),
+                _ReviewSection(cardId: _cardId, teamId: card['team_id'] as String, isAdvisor: isAdvisor),
+                FilesSection(cardId: _cardId, teamId: card['team_id'] as String, readOnly: readOnly),
+                if (isMember) PollsSection(cardId: _cardId, teamId: card['team_id'] as String, canEdit: true),
                 _PeopleSection(cardId: _cardId, teamId: card['team_id'] as String, canManage: canManagePeople),
               ],
             );
@@ -818,6 +877,7 @@ class _FieldRow extends StatelessWidget {
 class _StageRow extends StatelessWidget {
   const _StageRow({
     required this.stage,
+    required this.cardTitle,
     required this.first,
     required this.last,
     required this.current,
@@ -825,6 +885,7 @@ class _StageRow extends StatelessWidget {
   });
 
   final Map<String, dynamic> stage;
+  final String cardTitle;
   final bool first;
   final bool last;
   final bool current;
@@ -832,6 +893,7 @@ class _StageRow extends StatelessWidget {
 
   Future<void> _actions(BuildContext context) async {
     final id = stage['id'] as String;
+    final cardId = stage['card_id'] as String;
     final title = stage['title'] as String? ?? 'Tahap';
     final due = parseTime(stage['due_at']);
     final outcome = stage['outcome'] as String?;
@@ -844,13 +906,41 @@ class _StageRow extends StatelessWidget {
         if (outcome != 'lolos') const SheetOption('lolos', 'Tandai lolos', Icons.check_circle_rounded, tone: Tone.lime),
         if (outcome != 'gugur') const SheetOption('gugur', 'Tandai gugur', Icons.cancel_rounded, tone: Tone.coral),
         if (outcome != null) const SheetOption('reset', 'Belum ada hasil', Icons.radio_button_unchecked_rounded),
+        if (due != null && due.isAfter(DateTime.now()))
+          const SheetOption('calendar', 'Tambah ke kalender', Icons.event_available_rounded, tone: Tone.lavender),
+        if (due != null && canSetAlarmFor(due))
+          const SheetOption('alarm', 'Pasang alarm', Icons.alarm_rounded,
+              subtitle: 'Satu jam sebelum deadline', tone: Tone.lavender),
+        const SheetOption('rename', 'Ganti nama tahap', Icons.edit_rounded),
+        if (!first) const SheetOption('up', 'Naikkan', Icons.arrow_upward_rounded),
+        if (!last) const SheetOption('down', 'Turunkan', Icons.arrow_downward_rounded),
+        const SheetOption('delete', 'Hapus tahap', Icons.delete_outline_rounded,
+            subtitle: 'Tugasnya tetap ada', danger: true),
       ],
     );
     if (choice == null || !context.mounted) return;
     switch (choice) {
       case 'date':
         final picked = await pickDeadline(context, help: 'Deadline "$title"', initial: due);
-        if (picked != null && context.mounted) await runAction(context, () => taskRepo.setStageDue(id, picked));
+        if (picked != null && context.mounted) {
+          final ok = await runAction(context, () => taskRepo.setStageDue(id, picked));
+          if (ok && context.mounted) await askReminderPermissionOnce(context);
+        }
+      case 'calendar':
+        await runAction(context, () => addToCalendar(title: '$title · $cardTitle', start: due!, details: 'Deadline tahap lomba'));
+      case 'alarm':
+        await runAction(context, () => setAlarmBefore(due!, 'Deadline: $title'));
+      case 'rename':
+        final name = await askText(context, title: 'Ganti nama tahap', initial: title, confirm: 'Simpan');
+        if (name != null && context.mounted) await runAction(context, () => taskRepo.renameStage(id, name));
+      case 'up':
+        await runAction(context, () => taskRepo.moveStage(cardId, id, -1));
+      case 'down':
+        await runAction(context, () => taskRepo.moveStage(cardId, id, 1));
+      case 'delete':
+        final ok = await confirmDialog(context,
+            title: 'Hapus tahap "$title"?', message: 'Tugas yang terhubung tetap ada.', confirm: 'Hapus tahap');
+        if (ok && context.mounted) await runAction(context, () => taskRepo.deleteStage(id), success: 'Tahap dihapus');
       case 'lolos':
         final ok = await runAction(context, () => taskRepo.setStageOutcome(id, 'lolos'));
         if (ok && context.mounted) {
@@ -933,6 +1023,85 @@ class _StageRow extends StatelessWidget {
           ),
         ]),
       ),
+    );
+  }
+}
+
+/// Permintaan review pembimbing. Pembimbing menjawab dengan masukan yang
+/// ditautkan ke tugasnya; anggota melihat jawabannya di sini.
+class _ReviewSection extends StatelessWidget {
+  const _ReviewSection({required this.cardId, required this.teamId, required this.isAdvisor});
+
+  final String cardId;
+  final String teamId;
+  final bool isAdvisor;
+
+  @override
+  Widget build(BuildContext context) {
+    final hc = context.hc;
+    return Live<Rows>(
+      stream: () => taskRepo.watchReviews(cardId),
+      builder: (context, rows) {
+        if (rows.isEmpty) return const SizedBox.shrink();
+        final waiting = rows.where((r) => r['feedback'] == null).length;
+        return Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+          SectionTitle('Minta review', count: waiting == 0 ? null : waiting),
+          for (final r in rows)
+            Padding(
+              padding: const EdgeInsets.only(bottom: 10),
+              child: FlatCard(
+                padding: const EdgeInsets.fromLTRB(16, 14, 16, 14),
+                child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                  Row(children: [
+                    Expanded(child: Text(r['title'] as String? ?? 'Tugas', style: context.tt.titleSmall)),
+                    r['feedback'] == null
+                        ? const Tag('Menunggu', tone: Tone.lavender, icon: Icons.hourglass_top_rounded)
+                        : const Tag('Sudah direview', tone: Tone.lime, icon: Icons.check_rounded, strong: true),
+                  ]),
+                  Text(
+                    'Diminta ${r['requester_name'] ?? 'anggota'} · ${formatDate(parseTime(r['review_requested_at']))}',
+                    style: context.tt.bodySmall?.copyWith(color: hc.ink3),
+                  ),
+                  if (r['feedback'] != null) ...[
+                    const SizedBox(height: 8),
+                    Text('"${r['feedback']}"', style: context.tt.bodyMedium),
+                    if (r['reviewer_name'] != null)
+                      Text('— ${r['reviewer_name']}', style: context.tt.bodySmall?.copyWith(color: hc.ink3)),
+                  ],
+                  if (isAdvisor) ...[
+                    const SizedBox(height: 10),
+                    PillButton(
+                      label: r['feedback'] == null ? 'Beri masukan' : 'Tambah masukan',
+                      icon: Icons.rate_review_rounded,
+                      kind: r['feedback'] == null ? PillKind.accent : PillKind.soft,
+                      onPressed: () async {
+                        final body = await askText(
+                          context,
+                          title: 'Masukan untuk "${r['title']}"',
+                          hint: 'Tulis masukanmu',
+                          confirm: 'Kirim',
+                          maxLines: 5,
+                        );
+                        if (body == null || !context.mounted) return;
+                        await runAction(
+                          context,
+                          () => noteRepo.addNote(
+                            cardId: cardId,
+                            teamId: teamId,
+                            kind: 'masukan',
+                            body: body,
+                            taskId: r['id'] as String,
+                          ),
+                          success: 'Masukan terkirim',
+                        );
+                      },
+                    ),
+                  ],
+                ]),
+              ),
+            ),
+        ]);
+      },
     );
   }
 }
@@ -1064,24 +1233,63 @@ class _TasksTabState extends State<_TasksTab> {
   }
 
   Future<void> _actions(Map<String, dynamic> t, Rows members) async {
+    final categories = await taskRepo.watchCategories(widget.cardId).first;
+    if (!mounted) return;
     final id = t['id'] as String;
     final title = t['title'] as String? ?? 'Tugas';
     final needs = asInt(t['requires_attachment']) == 1 && t['done_at'] == null;
     final due = parseTime(t['due_at']);
+    final reviewRequested = t['review_requested_at'] != null;
+    final hasAdvisor = await cardRepo.hasAdvisor(widget.cardId);
+    if (!mounted) return;
     final choice = await showOptionsSheet<String>(
       context,
       title: title,
       options: [
-        if (needs) const SheetOption('attach', 'Lampirkan link', Icons.attach_file_rounded, subtitle: 'Persyaratan langsung selesai', tone: Tone.lavender),
+        if (needs) const SheetOption('attach', 'Lampirkan berkas', Icons.attach_file_rounded, subtitle: 'Unggah file atau tempel link; persyaratan langsung selesai', tone: Tone.lavender),
         SheetOption('assign', 'Penanggung jawab', Icons.person_rounded, subtitle: t['assignee_name'] as String? ?? 'Belum ada', tone: Tone.blue),
         SheetOption('due', 'Tenggat', Icons.schedule_rounded, subtitle: due == null ? 'Belum ada' : '${formatDate(due)} · ${relativeDays(due)}', tone: Tone.lime),
+        if (due != null && due.isAfter(DateTime.now()) && t['done_at'] == null)
+          const SheetOption('calendar', 'Tambah ke kalender', Icons.event_available_rounded, tone: Tone.lavender),
+        if (due != null && t['done_at'] == null && canSetAlarmFor(due))
+          const SheetOption('alarm', 'Pasang alarm', Icons.alarm_rounded, subtitle: 'Satu jam sebelum tenggat', tone: Tone.lavender),
+        if (hasAdvisor)
+          SheetOption('review', reviewRequested ? 'Batalkan permintaan review' : 'Minta review pembimbing', Icons.rate_review_rounded,
+              subtitle: reviewRequested ? null : 'Pembimbing menjawab lewat masukan', tone: Tone.lavender),
+        const SheetOption('rename', 'Ganti judul', Icons.edit_rounded),
+        if (categories.isNotEmpty) const SheetOption('category', 'Pindah kategori', Icons.folder_rounded),
         const SheetOption('delete', 'Hapus tugas', Icons.delete_outline_rounded, danger: true),
       ],
     );
     if (choice == null || !mounted) return;
     switch (choice) {
       case 'attach':
-        await attachLinkFlow(context, cardId: widget.cardId, teamId: widget.teamId, taskId: id, title: title);
+        await attachFlow(context, cardId: widget.cardId, teamId: widget.teamId, taskId: id, title: title);
+      case 'calendar':
+        await runAction(context, () => addToCalendar(title: title, start: due!, details: 'Tenggat tugas lomba'));
+      case 'alarm':
+        await runAction(context, () => setAlarmBefore(due!, 'Tenggat: $title'));
+      case 'review':
+        await runAction(
+          context,
+          () => taskRepo.setReviewRequested(id, !reviewRequested),
+          success: reviewRequested ? 'Permintaan review dibatalkan' : 'Review diminta. Pembimbing akan melihatnya di Ringkasan.',
+        );
+      case 'rename':
+        final name = await askText(context, title: 'Ganti judul tugas', initial: title, confirm: 'Simpan');
+        if (name != null && mounted) await runAction(context, () => taskRepo.renameTask(id, name));
+      case 'category':
+        final picked = await showOptionsSheet<String>(
+          context,
+          title: 'Pindah ke kategori',
+          options: [
+            for (final c in categories)
+              SheetOption(c['id'] as String, c['name'] as String? ?? 'Kategori', Icons.folder_rounded,
+                  tone: c['id'] == t['category_id'] ? Tone.lime : Tone.neutral),
+            const SheetOption('', 'Tanpa kategori', Icons.folder_off_rounded),
+          ],
+        );
+        if (picked != null && mounted) await runAction(context, () => taskRepo.setCategory(id, picked.isEmpty ? null : picked));
       case 'assign':
         final pickedUser = await showOptionsSheet<String>(
           context,
@@ -1101,7 +1309,10 @@ class _TasksTabState extends State<_TasksTab> {
         await runAction(context, () => taskRepo.assign(id, pickedUser.isEmpty ? null : pickedUser));
       case 'due':
         final pickedDue = await pickDeadline(context, help: 'Tenggat "$title"', initial: due);
-        if (pickedDue != null && mounted) await runAction(context, () => taskRepo.setDue(id, pickedDue));
+        if (pickedDue != null && mounted) {
+          final ok = await runAction(context, () => taskRepo.setDue(id, pickedDue));
+          if (ok && mounted) await askReminderPermissionOnce(context);
+        }
       case 'delete':
         // Hapus langsung dengan opsi batal: lebih cepat dan tetap aman (Postel's Law).
         final deleted = await runAction(context, () => taskRepo.softDelete(id));
@@ -1190,6 +1401,15 @@ class _TasksTabState extends State<_TasksTab> {
                         Expanded(child: ProgressSegments(done: done, total: tasks.length)),
                         const SizedBox(width: 12),
                         Text(progressLine(done, tasks.length), style: context.tt.labelMedium?.copyWith(color: hc.ink2)),
+                        if (!widget.readOnly) ...[
+                          const SizedBox(width: 6),
+                          CircleIconButton(
+                            icon: Icons.tune_rounded,
+                            tooltip: 'Atur kategori',
+                            size: 40,
+                            onPressed: () => showCategoryManager(context, cardId: widget.cardId, teamId: widget.teamId),
+                          ),
+                        ],
                       ]),
                     ),
                     const SizedBox(height: 14),
@@ -1325,7 +1545,7 @@ class _TasksTabState extends State<_TasksTab> {
       onToggle: widget.readOnly ? null : (v) => _toggle(t, v, openInCard),
       onAttach: widget.readOnly
           ? null
-          : () => attachLinkFlow(
+          : () => attachFlow(
                 context,
                 cardId: widget.cardId,
                 teamId: widget.teamId,
@@ -1348,6 +1568,7 @@ class _TasksTabState extends State<_TasksTab> {
         if (due != null) dueTag(due, done: done),
         if (needs && !done) const Tag('Perlu lampiran', tone: Tone.lavender, icon: Icons.attach_file_rounded),
         if (needs && done) const Tag('Terlampir', tone: Tone.lime, icon: Icons.check_rounded),
+        if (t['review_requested_at'] != null) const Tag('Minta review', tone: Tone.lavender, icon: Icons.rate_review_rounded),
       ],
     );
   }

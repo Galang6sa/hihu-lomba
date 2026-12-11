@@ -2,6 +2,8 @@ import 'package:flutter/material.dart';
 
 import 'app_config.dart';
 import 'data/backend.dart';
+import 'services/links.dart';
+import 'services/reminders.dart';
 import 'ui/app.dart';
 import 'ui/sync_sheet.dart';
 
@@ -24,5 +26,9 @@ Future<void> main() async {
   }
 
   await initBackend();
+  // Sebelum login pun didengarkan: link undangan yang membuka app disimpan
+  // dulu, lalu ditawarkan setelah pengguna masuk.
+  startLinkListener();
+  await initReminders();
   runApp(const HihuApp());
 }

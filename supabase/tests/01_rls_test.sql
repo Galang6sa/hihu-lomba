@@ -419,5 +419,36 @@ reset role; select set_config('request.jwt.claim.sub', :'userD', false) as _ \gs
 set role authenticated;
 select tes.check((select count(*) from public.meeting_polls) = 0, 'orang luar tidak melihat ajakan ketemu');
 
+-- ------------------------------------------------------------------
+-- Minta review pembimbing, token push, pembersihan tempat sampah
+-- ------------------------------------------------------------------
+reset role; select set_config('request.jwt.claim.sub', :'userB', false) as _ \gset
+set role authenticated;
+update public.tasks set review_requested_at = now(), review_requested_by = :'userE' where id = :'task2';
+select tes.check((select review_requested_by = :'userB' from public.tasks where id = :'task2'),
+  'peminta review dicatat dari sesi login, bukan dari isian app');
+update public.tasks set review_requested_by = :'userE' where id = :'task2';
+select tes.check((select review_requested_by = :'userB' from public.tasks where id = :'task2'),
+  'peminta review tidak bisa ditimpa tanpa permintaan baru');
+update public.tasks set review_requested_at = null where id = :'task2';
+select tes.check((select review_requested_by is null from public.tasks where id = :'task2'),
+  'membatalkan review mengosongkan peminta');
+
+select public.register_device_token('tokenperangkat-0123456789-abcdef') as _ \gset
+select tes.check((select count(*) from public.device_tokens) = 1, 'token push tersimpan untuk akun yang login');
+select tes.expect_error('select public.register_device_token(''pendek'')', '22023', 'token push tidak valid ditolak');
+
+reset role; select set_config('request.jwt.claim.sub', :'userE', false) as _ \gset
+set role authenticated;
+select public.register_device_token('tokenperangkat-0123456789-abcdef') as _ \gset
+select tes.check((select count(*) from public.device_tokens where user_id = :'userE') = 1,
+  'HP yang sama dipakai akun lain: token pindah ke akun itu');
+
+reset role; select set_config('request.jwt.claim.sub', :'userB', false) as _ \gset
+set role authenticated;
+select tes.check((select count(*) from public.device_tokens) = 0, 'token push milik akun lain tidak terlihat');
+select tes.expect_error('select public.purge_deleted_cards()', '42501',
+  'pembersihan tempat sampah tidak bisa dipanggil dari app');
+
 reset role;
 \echo 'SEMUA TES LULUS'

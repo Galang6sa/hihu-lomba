@@ -69,6 +69,27 @@ Future<void> joinFlow(BuildContext context) async {
     capitalization: TextCapitalization.characters,
   );
   if (input == null || !context.mounted) return;
+  await _join(context, input);
+}
+
+/// Link undangan yang membuka app: tampilkan kodenya dan minta konfirmasi
+/// dulu, supaya pengguna tidak tergabung tanpa sengaja.
+Future<void> joinFromLink(BuildContext context, String code) async {
+  final ok = await confirmDialog(
+    context,
+    title: 'Gabung lewat undangan?',
+    message: code.length <= 8
+        ? 'Kamu diundang ke sebuah tim dengan kode ${code.toUpperCase()}.'
+        : 'Kamu diundang ke sebuah lomba. Token undangan hanya berlaku untuk satu orang.',
+    confirm: 'Gabung',
+    danger: false,
+    pose: Pose.halo,
+    who: Cast.semi,
+  );
+  if (ok && context.mounted) await _join(context, code);
+}
+
+Future<void> _join(BuildContext context, String input) async {
   String? teamId;
   final ok = await runAction(context, () async => teamId = await teamRepo.joinWithCodeOrToken(input));
   if (!ok || !context.mounted) return;

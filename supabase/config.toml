@@ -1,3 +1,8 @@
 # Konfigurasi minimal untuk Supabase CLI (dipakai workflow Deploy Supabase).
 # Pengaturan project sungguhan (Auth Google, Storage, dll.) diatur di dashboard.
 project_id = "hihu-lomba"
+
+# Login diperiksa di dalam function (auth.getUser), bukan oleh gateway,
+# karena token login memakai kunci JWT asimetris (ES256).
+[functions.kirim-notifikasi]
+verify_jwt = false

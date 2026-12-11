@@ -1,0 +1,179 @@
+// Edge Function "kirim-notifikasi": mengirim push FCM untuk kejadian yang
+// dilaporkan app setelah perubahannya sampai di server.
+//
+// Kejadian:
+//   { type: "ditugaskan", task_id }  -> penanggung jawab tugas
+//   { type: "review",     task_id }  -> pembimbing lomba itu
+//   { type: "masukan",    note_id }  -> penanggung jawab tugas dan peminta review
+//
+// Keamanan: data dibaca lewat klien pengguna (RLS berlaku) dan pemanggil harus
+// orang yang membuat perubahan itu. Token perangkat dibaca dengan service role.
+// Pemeriksaan JWT bawaan gateway dimatikan (verify_jwt = false di config.toml)
+// karena tidak cocok dengan kunci JWT asimetris; login diperiksa di sini lewat
+// auth.getUser().
+//
+// Secret yang dibutuhkan (Supabase > Edge Functions > Secrets):
+//   FCM_SERVICE_ACCOUNT = isi JSON service account Firebase
+//                         (Firebase console > Project settings > Service accounts > Generate new private key)
+// Tanpa secret itu, function menjawab sent: 0 dan tidak mengirim apa pun.
+
+import { createClient } from "npm:@supabase/supabase-js@2";
+import { importPKCS8, SignJWT } from "npm:jose@5";
+
+type ServiceAccount = { project_id: string; client_email: string; private_key: string };
+type Message = { users: string[]; title: string; body: string; cardId: string };
+
+const SUPABASE_URL = Deno.env.get("SUPABASE_URL") ?? "";
+
+// Kunci baru (publishable/secret, JSON bernama) diutamakan; kunci lama
+// (anon/service_role) dipakai jika project belum memakai kunci baru.
+function namedKey(jsonVar: string, legacyVar: string): string {
+  try {
+    const parsed = JSON.parse(Deno.env.get(jsonVar) ?? "{}") as Record<string, string>;
+    if (parsed["default"]) return parsed["default"];
+  } catch {
+    // Abaikan: pakai kunci lama.
+  }
+  return Deno.env.get(legacyVar) ?? "";
+}
+
+const ANON_KEY = namedKey("SUPABASE_PUBLISHABLE_KEYS", "SUPABASE_ANON_KEY");
+const SERVICE_KEY = namedKey("SUPABASE_SECRET_KEYS", "SUPABASE_SERVICE_ROLE_KEY");
+
+function json(body: unknown, status = 200): Response {
+  return new Response(JSON.stringify(body), { status, headers: { "Content-Type": "application/json" } });
+}
+
+function serviceAccount(): ServiceAccount | null {
+  const raw = Deno.env.get("FCM_SERVICE_ACCOUNT");
+  if (!raw) return null;
+  try {
+    return JSON.parse(raw) as ServiceAccount;
+  } catch {
+    return null;
+  }
+}
+
+async function googleAccessToken(sa: ServiceAccount): Promise<string> {
+  const now = Math.floor(Date.now() / 1000);
+  const key = await importPKCS8(sa.private_key, "RS256");
+  const assertion = await new SignJWT({ scope: "https://www.googleapis.com/auth/firebase.messaging" })
+    .setProtectedHeader({ alg: "RS256", typ: "JWT" })
+    .setIssuer(sa.client_email)
+    .setSubject(sa.client_email)
+    .setAudience("https://oauth2.googleapis.com/token")
+    .setIssuedAt(now)
+    .setExpirationTime(now + 3600)
+    .sign(key);
+  const res = await fetch("https://oauth2.googleapis.com/token", {
+    method: "POST",
+    headers: { "Content-Type": "application/x-www-form-urlencoded" },
+    body: new URLSearchParams({ grant_type: "urn:ietf:params:oauth:grant-type:jwt-bearer", assertion }),
+  });
+  const data = await res.json();
+  if (!data.access_token) throw new Error(`Token Google gagal: ${JSON.stringify(data)}`);
+  return data.access_token as string;
+}
+
+function unique(ids: (string | null | undefined)[], except: string): string[] {
+  return [...new Set(ids.filter((id): id is string => !!id && id !== except))];
+}
+
+Deno.serve(async (req) => {
+  if (req.method !== "POST") return json({ error: "Gunakan POST" }, 405);
+  const sa = serviceAccount();
+  if (!sa) return json({ sent: 0, reason: "FCM_SERVICE_ACCOUNT belum diisi" });
+
+  const authHeader = req.headers.get("Authorization") ?? "";
+  const asUser = createClient(SUPABASE_URL, ANON_KEY, { global: { headers: { Authorization: authHeader } } });
+  const admin = createClient(SUPABASE_URL, SERVICE_KEY);
+  const { data: auth, error: authError } = await asUser.auth.getUser();
+  const me = auth?.user;
+  if (authError || !me) return json({ error: "Belum login" }, 401);
+
+  let events: Array<Record<string, string>> = [];
+  try {
+    const body = await req.json();
+    events = Array.isArray(body?.events) ? body.events.slice(0, 20) : [];
+  } catch {
+    return json({ error: "Isi permintaan tidak valid" }, 400);
+  }
+
+  const messages: Message[] = [];
+  for (const ev of events) {
+    if ((ev.type === "ditugaskan" || ev.type === "review") && ev.task_id) {
+      const { data: task } = await asUser
+        .from("tasks")
+        .select("id, title, card_id, assignee_id, updated_by, review_requested_by, cards(title)")
+        .eq("id", ev.task_id)
+        .maybeSingle();
+      if (!task) continue;
+      // deno-lint-ignore no-explicit-any
+      const lomba = (task as any).cards?.title ?? "lomba";
+      if (ev.type === "ditugaskan" && task.updated_by === me.id && task.assignee_id && task.assignee_id !== me.id) {
+        messages.push({ users: [task.assignee_id], title: "Tugas baru untukmu", body: `${task.title} · ${lomba}`, cardId: task.card_id });
+      }
+      if (ev.type === "review" && task.review_requested_by === me.id) {
+        const { data: advisors } = await admin
+          .from("card_access")
+          .select("user_id")
+          .eq("card_id", task.card_id)
+          .eq("role", "pembimbing");
+        const ids = unique((advisors ?? []).map((a) => a.user_id as string), me.id);
+        if (ids.length) {
+          messages.push({ users: ids, title: "Permintaan review", body: `${task.title} · ${lomba}`, cardId: task.card_id });
+        }
+      }
+    } else if (ev.type === "masukan" && ev.note_id) {
+      const { data: note } = await asUser
+        .from("notes")
+        .select("id, kind, body, card_id, author_id, tasks(title, assignee_id, review_requested_by)")
+        .eq("id", ev.note_id)
+        .maybeSingle();
+      if (!note || note.author_id !== me.id) continue;
+      // deno-lint-ignore no-explicit-any
+      const task = (note as any).tasks;
+      const ids = unique([task?.assignee_id, task?.review_requested_by], me.id);
+      if (!ids.length) continue;
+      const text = String(note.body ?? "");
+      messages.push({
+        users: ids,
+        title: note.kind === "masukan" ? "Masukan pembimbing" : "Komentar baru",
+        body: `${task?.title ?? "Tugas"}: ${text.length > 120 ? `${text.slice(0, 117)}...` : text}`,
+        cardId: note.card_id,
+      });
+    }
+  }
+  if (!messages.length) return json({ sent: 0 });
+
+  const accessToken = await googleAccessToken(sa);
+  let sent = 0;
+  for (const m of messages) {
+    const { data: tokens } = await admin.from("device_tokens").select("token").in("user_id", m.users);
+    for (const row of tokens ?? []) {
+      const token = row.token as string;
+      const res = await fetch(`https://fcm.googleapis.com/v1/projects/${sa.project_id}/messages:send`, {
+        method: "POST",
+        headers: { Authorization: `Bearer ${accessToken}`, "Content-Type": "application/json" },
+        body: JSON.stringify({
+          message: {
+            token,
+            notification: { title: m.title, body: m.body },
+            data: { card_id: m.cardId },
+            android: { priority: "high", notification: { channel_id: "aktivitas" } },
+          },
+        }),
+      });
+      if (res.ok) {
+        sent++;
+      } else {
+        const detail = await res.text();
+        // Token yang sudah tidak berlaku (app dihapus, data dibersihkan) dibuang.
+        if (res.status === 404 || detail.includes("UNREGISTERED")) {
+          await admin.from("device_tokens").delete().eq("token", token);
+        }
+      }
+    }
+  }
+  return json({ sent });
+});

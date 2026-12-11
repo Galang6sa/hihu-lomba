@@ -21,6 +21,20 @@ dependencies:
   receive_sharing_intent: ^1.9.0
   # Membuka link unduhan versi baru dari GitHub Releases.
   url_launcher: ^6.3.2
+  # Pengingat deadline lokal (tanpa izin alarm tepat waktu).
+  flutter_local_notifications: ^23.0.0
+  timezone: any
+  # Memilih file untuk diunggah (paket resmi Flutter, tanpa izin penyimpanan).
+  file_selector: ^1.0.0
+  # Membuka file yang disimpan offline dengan app lain di HP.
+  open_filex: ^4.6.0
+  # Link undangan yang langsung membuka app (hihulomba://gabung?k=...).
+  app_links: ^7.0.0
+  # "Tambah ke kalender" dan "Pasang alarm" lewat app bawaan HP.
+  android_intent_plus: ^6.0.0
+  # Notifikasi push. Hanya aktif jika Variables FIREBASE_* diisi (lihat README).
+  firebase_core: ^5.0.0
+  firebase_messaging: ^17.0.0
 
 dev_dependencies:
   flutter_test:

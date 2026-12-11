@@ -1,3 +1,10 @@
+import 'dart:io';
+import 'dart:typed_data';
+
+import 'package:path/path.dart' as p;
+import 'package:path_provider/path_provider.dart';
+import 'package:supabase_flutter/supabase_flutter.dart';
+
 import '../domain/templates.dart';
 import '../domain/text_clean.dart';
 import 'backend.dart';
@@ -260,6 +267,42 @@ class CardRepository {
   Future<void> setArchived(String cardId, bool archived) =>
       updateFields(cardId, {'archived_at': archived ? nowIso() : null});
 
+  Future<void> rename(String cardId, String title) => updateFields(cardId, {'title': title.trim()});
+
+  /// Apakah lomba ini punya pembimbing (untuk tombol "Minta review").
+  Future<bool> hasAdvisor(String cardId) async =>
+      (await db.getOptional(
+        "SELECT 1 AS x FROM card_access WHERE card_id = ? AND role = 'pembimbing' LIMIT 1",
+        [cardId],
+      )) !=
+      null;
+
+  /// Pindah ke tempat sampah (khusus ketua; server memeriksa hal yang sama).
+  /// Dihapus permanen otomatis setelah 30 hari.
+  Future<void> moveToTrash(String cardId) => updateFields(cardId, {'deleted_at': nowIso()});
+
+  Future<void> restoreFromTrash(String cardId) => updateFields(cardId, {'deleted_at': null});
+
+  /// Hapus permanen (khusus ketua, hanya dari tempat sampah). Berkas unggahan
+  /// dihapus dari Storage lebih dulu, jadi butuh internet.
+  Future<void> deletePermanently(String cardId) async {
+    final rows = await db.getAll(
+      "SELECT storage_path FROM files WHERE card_id = ? AND kind = 'upload' AND storage_path IS NOT NULL",
+      [cardId],
+    );
+    final paths = [for (final r in rows) r['storage_path'] as String];
+    if (paths.isNotEmpty) await supabase.storage.from(fileBucket).remove(paths);
+    await offlineFiles.removeForCard(cardId);
+    await db.execute('DELETE FROM cards WHERE id = ?', [cardId]);
+  }
+
+  /// Lomba di tempat sampah milik satu tim.
+  Stream<Rows> watchTrash(String teamId) => _watch('''
+    SELECT id, title, kind, deleted_at FROM cards
+    WHERE team_id = ? AND deleted_at IS NOT NULL
+    ORDER BY deleted_at DESC
+  ''', [teamId]);
+
   Future<void> setPinned(String cardId, String teamId, bool pinned) async {
     final userId = _requireUser();
     if (pinned) {
@@ -367,6 +410,89 @@ class TaskRepository {
     ]);
   }
 
+  Future<void> renameTask(String taskId, String title) => db.execute(
+      'UPDATE tasks SET title = ?, updated_by = ?, updated_at = ? WHERE id = ?',
+      [title.trim(), currentUserId, nowIso(), taskId]);
+
+  Future<void> setCategory(String taskId, String? categoryId) => db.execute(
+      'UPDATE tasks SET category_id = ?, updated_by = ?, updated_at = ? WHERE id = ?',
+      [categoryId, currentUserId, nowIso(), taskId]);
+
+  /// Minta (atau batalkan) review pembimbing untuk satu tugas.
+  Future<void> setReviewRequested(String taskId, bool requested) => db.execute(
+      'UPDATE tasks SET review_requested_at = ?, review_requested_by = ?, updated_by = ?, updated_at = ? WHERE id = ?',
+      [requested ? nowIso() : null, requested ? currentUserId : null, currentUserId, nowIso(), taskId]);
+
+  Future<void> renameStage(String stageId, String title) => db.execute(
+      'UPDATE card_stages SET title = ?, updated_at = ? WHERE id = ?', [title.trim(), nowIso(), stageId]);
+
+  /// Menghapus tahap. Tugas yang terhubung tetap ada, hanya lepas dari tahap itu.
+  Future<void> deleteStage(String stageId) => db.writeTransaction((tx) async {
+        await tx.execute('UPDATE tasks SET stage_id = NULL, updated_at = ? WHERE stage_id = ?', [nowIso(), stageId]);
+        await tx.execute('DELETE FROM card_stages WHERE id = ?', [stageId]);
+      });
+
+  /// Menukar urutan tahap dengan tetangganya (delta -1 = naik, +1 = turun).
+  Future<void> moveStage(String cardId, String stageId, int delta) =>
+      _move('card_stages', cardId, stageId, delta);
+
+  Future<void> addCategory({required String cardId, required String teamId, required String name}) {
+    final now = nowIso();
+    return db.execute('''
+      INSERT INTO task_categories (id, card_id, team_id, name, position, created_at, updated_at)
+      VALUES (uuid(), ?, ?, ?,
+              (SELECT COALESCE(MAX(position), -1) + 1 FROM task_categories WHERE card_id = ?), ?, ?)
+    ''', [cardId, teamId, name.trim(), cardId, now, now]);
+  }
+
+  Future<void> renameCategory(String categoryId, String name) => db.execute(
+      'UPDATE task_categories SET name = ?, updated_at = ? WHERE id = ?', [name.trim(), nowIso(), categoryId]);
+
+  /// Menghapus kategori. Tugasnya tetap ada, pindah ke "Tanpa kategori".
+  Future<void> deleteCategory(String categoryId) => db.writeTransaction((tx) async {
+        await tx.execute(
+            'UPDATE tasks SET category_id = NULL, updated_at = ? WHERE category_id = ?', [nowIso(), categoryId]);
+        await tx.execute('DELETE FROM task_categories WHERE id = ?', [categoryId]);
+      });
+
+  Future<void> moveCategory(String cardId, String categoryId, int delta) =>
+      _move('task_categories', cardId, categoryId, delta);
+
+  /// Urutan dirapikan ulang (0, 1, 2, ...) lalu baris ditukar dengan tetangganya.
+  Future<void> _move(String table, String cardId, String id, int delta) => db.writeTransaction((tx) async {
+        final rows = await tx.getAll('SELECT id FROM $table WHERE card_id = ? ORDER BY position, created_at', [cardId]);
+        final ids = [for (final r in rows) r['id'] as String];
+        final from = ids.indexOf(id);
+        final to = from + delta;
+        if (from < 0 || to < 0 || to >= ids.length) return;
+        ids
+          ..removeAt(from)
+          ..insert(to, id);
+        final now = nowIso();
+        for (var i = 0; i < ids.length; i++) {
+          await tx.execute('UPDATE $table SET position = ?, updated_at = ? WHERE id = ? AND position IS NOT ?',
+              [i, now, ids[i], i]);
+        }
+      });
+
+  /// Tugas yang dimintakan review di satu lomba, beserta masukan terbaru
+  /// pembimbing yang ditulis setelah permintaan (jika sudah ada).
+  Stream<Rows> watchReviews(String cardId) => _watch('''
+    SELECT t.id, t.title, t.review_requested_at, rp.display_name AS requester_name,
+           (SELECT n.body FROM notes n
+             WHERE n.task_id = t.id AND n.kind = 'masukan' AND n.deleted_at IS NULL
+               AND julianday(n.created_at) >= julianday(t.review_requested_at)
+             ORDER BY n.created_at DESC LIMIT 1) AS feedback,
+           (SELECT ap.display_name FROM notes n LEFT JOIN profiles ap ON ap.id = n.author_id
+             WHERE n.task_id = t.id AND n.kind = 'masukan' AND n.deleted_at IS NULL
+               AND julianday(n.created_at) >= julianday(t.review_requested_at)
+             ORDER BY n.created_at DESC LIMIT 1) AS reviewer_name
+    FROM tasks t
+    LEFT JOIN profiles rp ON rp.id = t.review_requested_by
+    WHERE t.card_id = ? AND t.deleted_at IS NULL AND t.review_requested_at IS NOT NULL
+    ORDER BY feedback IS NOT NULL, t.review_requested_at DESC
+  ''', [cardId]);
+
   Future<void> setDone(String taskId, bool done) => db.execute(
       'UPDATE tasks SET done_at = ?, done_by = ?, updated_by = ?, updated_at = ? WHERE id = ?',
       [done ? nowIso() : null, done ? currentUserId : null, currentUserId, nowIso(), taskId]);
@@ -394,13 +520,14 @@ class NoteRepository {
     required String teamId,
     required String kind,
     required String body,
+    String? taskId,
   }) async {
     final userId = _requireUser();
     final now = nowIso();
     await db.execute('''
-      INSERT INTO notes (id, card_id, team_id, kind, body, author_id, created_at, updated_at)
-      VALUES (uuid(), ?, ?, ?, ?, ?, ?, ?)
-    ''', [cardId, teamId, kind, body.trim(), userId, now, now]);
+      INSERT INTO notes (id, card_id, team_id, task_id, kind, body, author_id, created_at, updated_at)
+      VALUES (uuid(), ?, ?, ?, ?, ?, ?, ?, ?)
+    ''', [cardId, teamId, taskId, kind, body.trim(), userId, now, now]);
   }
 
   Future<void> setPinned(String noteId, bool pinned) => db.execute(
@@ -416,12 +543,23 @@ class NoteRepository {
 }
 
 // ---------------------------------------------------------------------------
-// File (MVP: link; unggahan langsung menyusul)
+// Berkas: link atau unggahan ke Supabase Storage, bisa disimpan offline
 // ---------------------------------------------------------------------------
+
+/// Bucket privat di Supabase Storage (lihat migration storage).
+const fileBucket = 'card-files';
+
+/// Batas ukuran unggahan, sama dengan batas bucket di server.
+const maxUploadBytes = 20 * 1024 * 1024;
 
 class FileRepository {
   Stream<Rows> watchFiles(String cardId) => _watch('''
-    SELECT * FROM files WHERE card_id = ? AND deleted_at IS NULL ORDER BY category, created_at DESC
+    SELECT f.*, o.local_path, p.display_name AS uploader_name
+    FROM files f
+    LEFT JOIN offline_files o ON o.id = f.id
+    LEFT JOIN profiles p ON p.id = f.uploaded_by
+    WHERE f.card_id = ? AND f.deleted_at IS NULL
+    ORDER BY f.category, f.created_at DESC
   ''', [cardId]);
 
   /// Menautkan link (mis. Google Drive). Jika ditautkan ke persyaratan,
@@ -442,14 +580,254 @@ class FileRepository {
         INSERT INTO files (id, card_id, team_id, task_id, category, title, kind, url, uploaded_by, created_at, updated_at)
         VALUES (uuid(), ?, ?, ?, ?, ?, 'link', ?, ?, ?, ?)
       ''', [cardId, teamId, taskId, category, title.trim(), url.trim(), userId, now, now]);
-      if (taskId != null) {
+      await _completeRequirement(tx, taskId, userId, now);
+    });
+  }
+
+  /// Mengunggah file ke Storage (wajib online), lalu mencatatnya di lomba.
+  /// Jalur: `<team_id>/<card_id>/<id>-<nama>`, sesuai aturan bucket.
+  Future<void> upload({
+    required String cardId,
+    required String teamId,
+    required String title,
+    required String fileName,
+    required Uint8List bytes,
+    String? mimeType,
+    String category = 'lampiran',
+    String? taskId,
+  }) async {
+    if (bytes.length > maxUploadBytes) {
+      throw StateError('File lebih dari 20 MB. Simpan di Google Drive lalu tempel link-nya.');
+    }
+    final userId = _requireUser();
+    final id = (await db.get('SELECT uuid() AS id'))['id'] as String;
+    final path = '$teamId/$cardId/$id-${_safeName(fileName)}';
+    await supabase.storage.from(fileBucket).uploadBinary(
+          path,
+          bytes,
+          fileOptions: FileOptions(contentType: mimeType, upsert: false),
+        );
+    final now = nowIso();
+    await db.writeTransaction((tx) async {
+      await tx.execute('''
+        INSERT INTO files (id, card_id, team_id, task_id, category, title, kind, storage_path, size_bytes,
+                           mime_type, uploaded_by, created_at, updated_at)
+        VALUES (?, ?, ?, ?, ?, ?, 'upload', ?, ?, ?, ?, ?, ?)
+      ''', [id, cardId, teamId, taskId, category, title.trim(), path, bytes.length, mimeType, userId, now, now]);
+      await _completeRequirement(tx, taskId, userId, now);
+    });
+  }
+
+  Future<void> _completeRequirement(dynamic tx, String? taskId, String userId, String now) async {
+    if (taskId == null) return;
+    await tx.execute('''
+      UPDATE tasks SET done_at = ?, done_by = ?, updated_at = ?
+      WHERE id = ? AND requires_attachment = 1 AND done_at IS NULL
+    ''', [now, userId, now, taskId]);
+  }
+
+  /// Link sementara (10 menit) untuk membuka berkas unggahan lewat browser.
+  Future<String> signedUrl(String storagePath) =>
+      supabase.storage.from(fileBucket).createSignedUrl(storagePath, 600);
+
+  /// Menghapus berkas dari lomba. Berkas unggahan juga dihapus dari Storage
+  /// bila sedang online (kalau gagal, cukup barisnya yang hilang dari app).
+  Future<void> delete(Map<String, dynamic> file) async {
+    final id = file['id'] as String;
+    final path = file['storage_path'] as String?;
+    if (file['kind'] == 'upload' && path != null) {
+      try {
+        await supabase.storage.from(fileBucket).remove([path]);
+      } catch (_) {
+        // Offline atau sudah terhapus: lanjutkan.
+      }
+    }
+    await offlineFiles.remove(id);
+    await db.execute('UPDATE files SET deleted_at = ?, updated_at = ? WHERE id = ?', [nowIso(), nowIso(), id]);
+  }
+
+  String _safeName(String name) {
+    final cleaned = name.replaceAll(RegExp(r'[^A-Za-z0-9._-]+'), '_');
+    final trimmed = cleaned.length > 80 ? cleaned.substring(cleaned.length - 80) : cleaned;
+    return trimmed.isEmpty ? 'berkas' : trimmed;
+  }
+}
+
+/// Salinan berkas di HP untuk dibuka tanpa sinyal. Dibersihkan saat lombanya
+/// diarsipkan, dihapus, atau berkasnya dihapus.
+class OfflineFiles {
+  Future<Directory> _dir() async {
+    final base = await getApplicationSupportDirectory();
+    final dir = Directory(p.join(base.path, 'berkas'));
+    if (!dir.existsSync()) await dir.create(recursive: true);
+    return dir;
+  }
+
+  /// Mengunduh berkas unggahan ke HP (wajib online). Mengembalikan jalurnya.
+  Future<String> save(Map<String, dynamic> file) async {
+    final id = file['id'] as String;
+    final storagePath = file['storage_path'] as String?;
+    if (storagePath == null) throw StateError('Hanya berkas unggahan yang bisa disimpan offline.');
+    final bytes = await supabase.storage.from(fileBucket).download(storagePath);
+    final dir = await _dir();
+    final name = storagePath.split('/').last;
+    final target = File(p.join(dir.path, name));
+    await target.writeAsBytes(bytes, flush: true);
+    await db.execute('''
+      INSERT OR REPLACE INTO offline_files (id, card_id, local_path, size_bytes, saved_at)
+      VALUES (?, ?, ?, ?, ?)
+    ''', [id, file['card_id'], target.path, bytes.length, nowIso()]);
+    return target.path;
+  }
+
+  Future<void> remove(String fileId) async {
+    final row = await db.getOptional('SELECT local_path FROM offline_files WHERE id = ?', [fileId]);
+    final path = row?['local_path'] as String?;
+    if (path != null) {
+      final f = File(path);
+      if (f.existsSync()) await f.delete();
+    }
+    await db.execute('DELETE FROM offline_files WHERE id = ?', [fileId]);
+  }
+
+  Future<void> removeForCard(String cardId) async {
+    final rows = await db.getAll('SELECT id FROM offline_files WHERE card_id = ?', [cardId]);
+    for (final r in rows) {
+      await remove(r['id'] as String);
+    }
+  }
+
+  /// Membersihkan salinan milik lomba yang diarsipkan/dihapus atau berkas yang
+  /// sudah dihapus. Dipanggil saat app dibuka dan setelah lomba diarsipkan.
+  Future<void> cleanUp() async {
+    final rows = await db.getAll('''
+      SELECT o.id FROM offline_files o
+      LEFT JOIN files f ON f.id = o.id
+      LEFT JOIN cards c ON c.id = o.card_id
+      WHERE f.id IS NULL OR f.deleted_at IS NOT NULL OR c.id IS NULL
+         OR c.archived_at IS NOT NULL OR c.deleted_at IS NOT NULL
+    ''');
+    for (final r in rows) {
+      await remove(r['id'] as String);
+    }
+  }
+
+  /// Menghapus semua salinan offline di HP ini (berkas aslinya tetap di server).
+  Future<void> removeAll() async {
+    final rows = await db.getAll('SELECT id FROM offline_files');
+    for (final r in rows) {
+      await remove(r['id'] as String);
+    }
+  }
+
+  /// Total ukuran salinan offline (untuk layar Akun).
+  Stream<int> watchTotalBytes() => _watch('SELECT COALESCE(SUM(size_bytes), 0) AS n FROM offline_files')
+      .map((rows) => rows.isEmpty ? 0 : (rows.first['n'] as num? ?? 0).toInt());
+}
+
+// ---------------------------------------------------------------------------
+// Ajakan ketemu: polling waktu per lomba (khusus anggota tim)
+// ---------------------------------------------------------------------------
+
+class PollRepository {
+  Stream<Rows> watchPolls(String cardId) => _watch('''
+    SELECT q.*, p.display_name AS creator_name,
+           (SELECT o.starts_at FROM meeting_poll_options o WHERE o.id = q.decided_option_id) AS decided_at
+    FROM meeting_polls q
+    LEFT JOIN profiles p ON p.id = q.created_by
+    WHERE q.card_id = ?
+    ORDER BY q.decided_option_id IS NOT NULL, q.created_at DESC
+  ''', [cardId]);
+
+  /// Pilihan waktu satu polling, dengan jumlah suara, pemilih, dan suaraku.
+  Stream<Rows> watchOptions(String pollId) => _watch('''
+    SELECT o.id, o.starts_at,
+           (SELECT COUNT(*) FROM meeting_poll_votes v WHERE v.option_id = o.id) AS votes,
+           (SELECT group_concat(COALESCE(p.display_name, '?'), ', ')
+              FROM meeting_poll_votes v LEFT JOIN profiles p ON p.id = v.user_id
+             WHERE v.option_id = o.id) AS voters,
+           EXISTS (SELECT 1 FROM meeting_poll_votes v WHERE v.option_id = o.id AND v.user_id = ?) AS mine
+    FROM meeting_poll_options o
+    WHERE o.poll_id = ?
+    ORDER BY o.starts_at
+  ''', [currentUserId, pollId]);
+
+  Future<void> create({
+    required String cardId,
+    required String teamId,
+    required String title,
+    required List<DateTime> options,
+  }) async {
+    final userId = _requireUser();
+    final now = nowIso();
+    await db.writeTransaction((tx) async {
+      final pollId = (await tx.get('SELECT uuid() AS id'))['id'] as String;
+      await tx.execute('''
+        INSERT INTO meeting_polls (id, team_id, card_id, title, created_by, created_at, updated_at)
+        VALUES (?, ?, ?, ?, ?, ?, ?)
+      ''', [pollId, teamId, cardId, title.trim(), userId, now, now]);
+      for (final start in options) {
         await tx.execute('''
-          UPDATE tasks SET done_at = ?, done_by = ?, updated_at = ?
-          WHERE id = ? AND requires_attachment = 1 AND done_at IS NULL
-        ''', [now, userId, now, taskId]);
+          INSERT INTO meeting_poll_options (id, poll_id, team_id, starts_at, created_at)
+          VALUES (uuid(), ?, ?, ?, ?)
+        ''', [pollId, teamId, start.toUtc().toIso8601String(), now]);
       }
     });
   }
+
+  Future<void> toggleVote({required String pollId, required String optionId, required String teamId}) async {
+    final userId = _requireUser();
+    final existing =
+        await db.getOptional('SELECT id FROM meeting_poll_votes WHERE option_id = ? AND user_id = ?', [optionId, userId]);
+    if (existing != null) {
+      await db.execute('DELETE FROM meeting_poll_votes WHERE id = ?', [existing['id']]);
+    } else {
+      await db.execute('''
+        INSERT INTO meeting_poll_votes (id, poll_id, option_id, team_id, user_id, created_at)
+        VALUES (uuid(), ?, ?, ?, ?, ?)
+      ''', [pollId, optionId, teamId, userId, nowIso()]);
+    }
+  }
+
+  Future<void> decide(String pollId, String? optionId) => db.execute(
+      'UPDATE meeting_polls SET decided_option_id = ?, updated_at = ? WHERE id = ?', [optionId, nowIso(), pollId]);
+
+  Future<void> delete(String pollId) => db.writeTransaction((tx) async {
+        await tx.execute('DELETE FROM meeting_poll_votes WHERE poll_id = ?', [pollId]);
+        await tx.execute('DELETE FROM meeting_poll_options WHERE poll_id = ?', [pollId]);
+        await tx.execute('DELETE FROM meeting_polls WHERE id = ?', [pollId]);
+      });
+}
+
+// ---------------------------------------------------------------------------
+// Akun: profil, tim, prestasi, dan pengaturan di HP ini
+// ---------------------------------------------------------------------------
+
+class AccountRepository {
+  Future<void> rename(String name) {
+    final userId = _requireUser();
+    return db.execute('UPDATE profiles SET display_name = ?, updated_at = ? WHERE id = ?', [name.trim(), nowIso(), userId]);
+  }
+
+  /// Lomba juara dan finalis dari semua timku.
+  Stream<Rows> watchAchievements() => _watch('''
+    SELECT c.id, c.title, c.result, c.result_rank, t.name AS team_name
+    FROM cards c
+    JOIN team_members m ON m.team_id = c.team_id AND m.user_id = ? AND m.status = 'aktif'
+    LEFT JOIN teams t ON t.id = c.team_id
+    WHERE c.deleted_at IS NULL AND c.result IN ('juara', 'finalis')
+    ORDER BY c.updated_at DESC
+  ''', [currentUserId]);
+
+  Stream<String?> watchSetting(String key) => _watch('SELECT value FROM app_settings WHERE id = ?', [key])
+      .map((rows) => rows.isEmpty ? null : rows.first['value'] as String?);
+
+  Future<String?> getSetting(String key) async =>
+      (await db.getOptional('SELECT value FROM app_settings WHERE id = ?', [key]))?['value'] as String?;
+
+  Future<void> setSetting(String key, String? value) => value == null
+      ? db.execute('DELETE FROM app_settings WHERE id = ?', [key])
+      : db.execute('INSERT OR REPLACE INTO app_settings (id, value) VALUES (?, ?)', [key, value]);
 }
 
 // ---------------------------------------------------------------------------
@@ -480,17 +858,35 @@ class TodayRepository {
     LIMIT 20
   ''');
 
+  /// Untuk pembimbing: tugas yang diminta direview dan belum diberi masukan
+  /// sejak permintaan itu.
+  Stream<Rows> watchReviewQueue() => _watch('''
+    SELECT t.id, t.title, t.card_id, c.title AS card_title, t.review_requested_at,
+           rp.display_name AS requester_name
+    FROM tasks t
+    JOIN cards c ON c.id = t.card_id
+    JOIN card_access a ON a.card_id = t.card_id AND a.user_id = ? AND a.role = 'pembimbing'
+    LEFT JOIN profiles rp ON rp.id = t.review_requested_by
+    WHERE t.deleted_at IS NULL AND t.review_requested_at IS NOT NULL
+      AND c.deleted_at IS NULL AND c.archived_at IS NULL
+      AND NOT EXISTS (
+        SELECT 1 FROM notes n
+        WHERE n.task_id = t.id AND n.kind = 'masukan' AND n.deleted_at IS NULL
+          AND julianday(n.created_at) >= julianday(t.review_requested_at))
+    ORDER BY t.review_requested_at
+  ''', [currentUserId]);
+
   Stream<Rows> watchPinnedCards() => _watch(
       _cardSummarySql(
           'c.archived_at IS NULL AND EXISTS (SELECT 1 FROM card_pins q WHERE q.card_id = c.id AND q.user_id = ?1)'),
       [currentUserId]);
 
-  /// Nama tampilan pengguna yang sedang login (untuk sapaan).
   /// Jumlah lomba yang masih berjalan (belum selesai, tidak diarsipkan).
   Stream<int> watchActiveCount() => _watch(
         "SELECT COUNT(*) AS n FROM cards WHERE deleted_at IS NULL AND archived_at IS NULL AND status != 'selesai'",
       ).map((rows) => rows.isEmpty ? 0 : (rows.first['n'] as num? ?? 0).toInt());
 
+  /// Nama tampilan pengguna yang sedang login (untuk sapaan).
   Stream<String?> watchMyName() => _watch('SELECT display_name FROM profiles WHERE id = ?', [currentUserId])
       .map((rows) => rows.isEmpty ? null : rows.first['display_name'] as String?);
 }
@@ -532,6 +928,9 @@ final cardRepo = CardRepository();
 final taskRepo = TaskRepository();
 final noteRepo = NoteRepository();
 final fileRepo = FileRepository();
+final offlineFiles = OfflineFiles();
+final pollRepo = PollRepository();
+final accountRepo = AccountRepository();
 final todayRepo = TodayRepository();
 final rejectedRepo = RejectedChangesRepository();
 final shareTargetRepo = ShareTargetRepository();

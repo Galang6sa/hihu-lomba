@@ -50,6 +50,13 @@ class _LiveState<T> extends State<Live<T>> {
 String errorMessage(Object error) {
   if (error is PostgrestException) return error.message;
   if (error is AuthException) return error.message;
+  if (error is StorageException) {
+    final code = error.statusCode ?? '';
+    if (code == '413' || error.message.toLowerCase().contains('size')) return 'Berkas terlalu besar (maksimal 20 MB).';
+    if (code == '403' || code == '401') return 'Kamu tidak punya izin mengubah berkas di lomba ini.';
+    if (code == '404') return 'Berkas tidak ditemukan di server. Mungkin sudah dihapus.';
+    return 'Berkas gagal diproses: ${error.message}';
+  }
   final text = error.toString();
   if (text.contains('SocketException') || text.contains('ClientException')) {
     return 'Tidak ada koneksi. Aksi ini butuh internet.';

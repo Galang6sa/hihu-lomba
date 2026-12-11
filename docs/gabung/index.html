@@ -1,0 +1,107 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex">
+<title>Undangan Hihu Lomba</title>
+<style>
+  :root { --ink:#17161B; --lime:#D2FC59; --blue:#3760F9; --paper:#F4F3F7; --card:#FFFFFF; --muted:#6B6A73; }
+  @media (prefers-color-scheme: dark) { :root { --paper:#121116; --card:#1E1D23; --muted:#A3A2AB; } body { color:#F4F3F7; } }
+  * { box-sizing: border-box; }
+  body { margin:0; min-height:100vh; font-family: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+         background: var(--paper); color: var(--ink); display:flex; justify-content:center; }
+  main { width:100%; max-width:440px; padding:28px 22px 40px; }
+  .brand { display:inline-flex; gap:8px; align-items:center; font-weight:700; }
+  .brand b { background: var(--ink); color: var(--lime); padding:6px 12px; border-radius:99px; }
+  @media (prefers-color-scheme: dark) { .brand b { background:#F4F3F7; color:var(--ink); } }
+  h1 { font-size:34px; line-height:1.08; margin:28px 0 10px; letter-spacing:-0.5px; }
+  p { color: var(--muted); font-size:16px; line-height:1.5; margin:0 0 20px; }
+  .code { background: var(--ink); color: var(--lime); border-radius:24px; padding:20px; margin:8px 0 20px; }
+  .code small { display:block; color:#A3A2AB; font-size:13px; margin-bottom:6px; }
+  .code span { font-size:26px; font-weight:800; letter-spacing:3px; word-break:break-all; }
+  .code.long span { font-size:15px; letter-spacing:0.5px; }
+  a.btn, button.btn { display:flex; justify-content:center; align-items:center; gap:8px; width:100%; min-height:56px;
+         border-radius:99px; border:0; font:inherit; font-weight:700; font-size:17px; text-decoration:none; cursor:pointer; margin-bottom:10px; }
+  .primary { background: var(--lime); color: var(--ink); }
+  .soft { background: var(--card); color: inherit; }
+  ol { padding-left:20px; color: var(--muted); line-height:1.6; margin:24px 0 0; }
+  .hide { display:none; }
+</style>
+</head>
+<body>
+<main>
+  <div class="brand"><b>hihu</b> Lomba</div>
+  <h1 id="title">Kamu diundang!</h1>
+  <p id="lead">Buka undangan ini di HP Android yang sudah terpasang Hihu Lomba.</p>
+
+  <div class="code" id="codeBox">
+    <small id="codeLabel">Kode undangan</small>
+    <span id="code">-</span>
+  </div>
+
+  <a class="btn primary" id="open" href="#">Buka di Hihu Lomba</a>
+  <button class="btn soft" id="copy" type="button">Salin kode</button>
+  <a class="btn soft" id="install" href="#">Belum punya app? Unduh di sini</a>
+
+  <ol>
+    <li>Masuk ke app dengan Gmail pribadimu.</li>
+    <li>Tekan <strong>Buka di Hihu Lomba</strong>, lalu konfirmasi bergabung.</li>
+    <li>Tidak terbuka? Di app tekan tombol <strong>+</strong> &gt; <strong>Gabung</strong>, lalu tempel kodenya.</li>
+  </ol>
+</main>
+<script>
+  (function () {
+    var params = new URLSearchParams(location.search);
+    var raw = (params.get('k') || '').trim();
+    // Hanya huruf, angka, dan tanda hubung: nilainya ditampilkan dan dipakai di link.
+    var code = raw.replace(/[^A-Za-z0-9_-]/g, '').slice(0, 200);
+    var owner = location.hostname.split('.')[0];
+    var repo = location.pathname.split('/').filter(Boolean)[0] || 'hihu-lomba';
+    var releases = 'https://github.com/' + owner + '/' + repo + '/releases/latest';
+    var install = document.getElementById('install');
+    install.href = releases;
+
+    if (!code) {
+      document.getElementById('title').textContent = 'Undangan tidak lengkap';
+      document.getElementById('lead').textContent = 'Link ini tidak berisi kode. Minta link baru dari ketua tim.';
+      document.getElementById('codeBox').className += ' hide';
+      document.getElementById('open').className += ' hide';
+      document.getElementById('copy').className += ' hide';
+      return;
+    }
+
+    var isToken = code.length > 12;
+    document.getElementById('code').textContent = isToken ? code : code.toUpperCase();
+    if (isToken) {
+      document.getElementById('codeBox').className += ' long';
+      document.getElementById('codeLabel').textContent = 'Token undangan lomba (berlaku 7 hari, untuk satu orang)';
+    } else {
+      document.getElementById('codeLabel').textContent = 'Kode tim';
+    }
+
+    var appLink = 'hihulomba://gabung?k=' + encodeURIComponent(code);
+    var isAndroid = /Android/i.test(navigator.userAgent);
+    var open = document.getElementById('open');
+    open.href = isAndroid
+      ? 'intent://gabung?k=' + encodeURIComponent(code) +
+        '#Intent;scheme=hihulomba;package=com.hihu.hihu_lomba;S.browser_fallback_url=' +
+        encodeURIComponent(releases) + ';end'
+      : appLink;
+    if (!isAndroid) {
+      document.getElementById('lead').textContent = 'Hihu Lomba saat ini hanya untuk Android. Buka link ini di HP Android-mu.';
+    }
+
+    document.getElementById('copy').addEventListener('click', function () {
+      var btn = this;
+      var done = function () { btn.textContent = 'Kode disalin'; setTimeout(function () { btn.textContent = 'Salin kode'; }, 2000); };
+      if (navigator.clipboard && navigator.clipboard.writeText) {
+        navigator.clipboard.writeText(code).then(done, function () { prompt('Salin kode ini:', code); });
+      } else {
+        prompt('Salin kode ini:', code);
+      }
+    });
+  })();
+</script>
+</body>
+</html>
