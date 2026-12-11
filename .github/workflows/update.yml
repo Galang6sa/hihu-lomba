@@ -1,0 +1,104 @@
+# Menerapkan update.md: cukup upload SATU file update.md ke akar repo.
+#
+# Alur: update.md diterapkan (file ditulis/dihapus, update.md dibuang) ->
+# maskot dan ikon digambar ulang dari tool/mascot.py -> hasilnya di-commit
+# oleh hihu-bot -> workflow "Build Android" (dan "Tes database" jika folder
+# supabase/ atau powersync/ berubah) dijalankan.
+#
+# Jalan juga saat tool/mascot.py diubah langsung (mis. ganti MASKOT_AKTIF),
+# atau manual dari tab Actions > Terapkan update.md > Run workflow.
+#
+# File ini (dan workflow lain di .github/) tidak bisa diubah lewat update.md;
+# GitHub tidak mengizinkan bot mengubah workflow. Ubah manual jika perlu.
+name: Terapkan update.md
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - "update.md"
+      - "tool/mascot.py"
+  workflow_dispatch:
+
+permissions:
+  contents: write # commit hasil update
+  actions: write # menjalankan workflow build setelahnya
+
+concurrency:
+  group: terapkan-update
+  cancel-in-progress: false
+
+jobs:
+  apply:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v6
+
+      - uses: actions/setup-python@v6
+        with:
+          python-version: "3.12"
+
+      - name: Terapkan update.md
+        id: apply
+        run: |
+          if [ ! -f update.md ]; then
+            echo "Tidak ada update.md; lanjut menggambar ulang maskot."
+            exit 0
+          fi
+          if [ ! -f tool/apply_update.py ]; then
+            echo "Pertama kali: mengambil tool/apply_update.py dari dalam update.md."
+            python3 - <<'PY'
+          import pathlib, re
+          md = pathlib.Path("update.md").read_text(encoding="utf-8").replace("\r\n", "\n")
+          m = re.search(r"^#{2,4}[ \t]+`tool/apply_update\.py`[^\n]*\n\s*(`{3,})[^\n]*\n(.*?)\n\1[ \t]*$", md, re.M | re.S)
+          if not m:
+              raise SystemExit("update.md tidak berisi tool/apply_update.py")
+          out = pathlib.Path("tool/apply_update.py")
+          out.parent.mkdir(parents=True, exist_ok=True)
+          out.write_text(m.group(2) + "\n", encoding="utf-8")
+          PY
+          fi
+          python3 tool/apply_update.py update.md
+
+      - name: Gambar ulang maskot dan ikon
+        run: |
+          python3 -m pip install --quiet cairocffi
+          if ! python3 -c "import cairocffi" 2>/dev/null; then
+            sudo apt-get update -qq && sudo apt-get install -y -qq libcairo2
+          fi
+          # Font untuk teks di gambar pratinjau (tidak wajib).
+          mkdir -p ~/.fonts && cp assets/fonts/*.ttf ~/.fonts/ 2>/dev/null && fc-cache -f >/dev/null 2>&1 || true
+          python3 tool/mascot.py --wajib-gambar
+
+      - name: Simpan ke repo
+        id: commit
+        env:
+          JUDUL: ${{ steps.apply.outputs.judul }}
+        run: |
+          git config user.name "hihu-bot"
+          git config user.email "hihu-bot@users.noreply.github.com"
+          git add -A
+          if git diff --cached --quiet; then
+            echo "Tidak ada perubahan untuk di-commit."
+            echo "changed=false" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+          git commit -q -m "${JUDUL:-Perbarui maskot dan ikon}"
+          git push
+          echo "changed=true" >> "$GITHUB_OUTPUT"
+          if git diff --name-only HEAD~1 HEAD | grep -qE '^(supabase|powersync)/'; then
+            echo "database=true" >> "$GITHUB_OUTPUT"
+          fi
+
+      - name: Jalankan build (dan tes database bila perlu)
+        if: steps.commit.outputs.changed == 'true'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REF: ${{ github.ref_name }}
+        run: |
+          gh workflow run "Build Android" --ref "$REF"
+          if [ "${{ steps.commit.outputs.database }}" = "true" ]; then
+            gh workflow run "Tes database" --ref "$REF"
+          fi
+          echo "Build dimulai. Lihat tab Actions > Build Android." >> "$GITHUB_STEP_SUMMARY"
