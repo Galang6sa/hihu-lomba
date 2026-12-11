@@ -15,6 +15,9 @@ Dijalankan oleh GitHub Actions setiap build (aman dijalankan berulang kali):
   * link undangan hihulomba://gabung membuka app (app_links)
   * izin pasang alarm lewat app jam bawaan (SET_ALARM)
   * membuang izin baca galeri/media yang ikut terbawa open_filex (tidak dipakai)
+  * mematikan lint rilis (lintVital): lint AGP crash saat menganalisis plugin
+    firebase_core (NoSuchMethodError JavaDocParser), padahal tidak memeriksa kode app.
+    Analisis kode Dart tetap jalan lewat `flutter analyze` di CI.
 """
 from __future__ import annotations
 
@@ -202,6 +205,45 @@ def patch_min_sdk() -> None:
     print(f"patch_android: minSdk >= {MIN_SDK}, compileSdk >= {COMPILE_SDK}, desugaring OK")
 
 
+LINT_MARKER = "Hihu: lint rilis dimatikan"
+ROOT_LINT_KTS = f"""
+// {LINT_MARKER} (lihat tool/patch_android.py)
+subprojects {{
+    tasks.matching {{ it.name.startsWith("lintVital") }}.configureEach {{ enabled = false }}
+}}
+"""
+ROOT_LINT_GROOVY = f"""
+// {LINT_MARKER} (lihat tool/patch_android.py)
+subprojects {{
+    tasks.matching {{ it.name.startsWith("lintVital") }}.configureEach {{ enabled = false }}
+}}
+"""
+
+
+def patch_lint() -> None:
+    """Lint rilis Android crash di plugin firebase_core; matikan untuk semua modul."""
+    for path, block, app_lint in (
+        (ROOT / "android/build.gradle.kts", ROOT_LINT_KTS, "lint {\n        checkReleaseBuilds = false\n    }"),
+        (ROOT / "android/build.gradle", ROOT_LINT_GROOVY, "lint {\n        checkReleaseBuilds false\n    }"),
+    ):
+        if not path.exists():
+            continue
+        text = path.read_text(encoding="utf-8")
+        if LINT_MARKER not in text:
+            path.write_text(text.rstrip() + "\n" + block, encoding="utf-8")
+        app = ROOT / "android/app" / path.name
+        if app.exists():
+            app_text = app.read_text(encoding="utf-8")
+            if "checkReleaseBuilds" not in app_text:
+                app_text, n = re.subn(r"(\n\s*defaultConfig\s*\{)", "\n    " + app_lint.replace("\\", "\\\\") + "\n\\1", app_text, count=1)
+                if n == 0:
+                    fail(f"blok defaultConfig tidak ditemukan di {app}")
+                app.write_text(app_text, encoding="utf-8")
+        print("patch_android: lint rilis dimatikan OK")
+        return
+    fail("android/build.gradle(.kts) tidak ditemukan")
+
+
 LAUNCH_BACKGROUND = """<?xml version="1.0" encoding="utf-8"?>
 <!-- Layar pembuka: warna kertas Hihu (dibuat oleh tool/patch_android.py). -->
 <layer-list xmlns:android="http://schemas.android.com/apk/res/android">
@@ -235,4 +277,5 @@ def install_launcher_assets() -> None:
 if __name__ == "__main__":
     patch_manifest()
     patch_min_sdk()
+    patch_lint()
     install_launcher_assets()
