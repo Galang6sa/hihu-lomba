@@ -62,4 +62,5 @@ jobs:
       - name: Deploy semua Edge Function
         # kirim-notifikasi (push), hapus-akun, bersihkan-berkas. Login diperiksa
         # di dalam tiap function, jadi pemeriksaan JWT gateway dimatikan.
-        run: supabase functions deploy --project-ref "$SUPABASE_PROJECT_REF" --no-verify-jwt --use-api
+        # Project sudah ditautkan di langkah "supabase link"; --yes karena CI tidak bisa menjawab konfirmasi.
+        run: supabase functions deploy --no-verify-jwt --use-api --yes
