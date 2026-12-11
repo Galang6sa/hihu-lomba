@@ -1,5 +1,5 @@
 import 'package:flutter/material.dart';
-import 'package:powersync/powersync.dart';
+import 'package:powersync/powersync.dart' hide Column;
 import 'package:url_launcher/url_launcher.dart';
 
 import '../data/backend.dart';

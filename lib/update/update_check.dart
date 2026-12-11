@@ -2,7 +2,7 @@ import 'dart:convert';
 import 'dart:io';
 
 /// Nomor build dan repo diisi oleh GitHub Actions saat build:
-///   --dart-define=APP_BUILD=<nomor run>  --dart-define=GITHUB_REPO=<pemilik/repo>
+///   --dart-define=APP_BUILD=`<nomor run>`  --dart-define=GITHUB_REPO=`<pemilik/repo>`
 /// Build lokal tidak mengisinya, jadi pengecekan update dilewati.
 const appBuild = int.fromEnvironment('APP_BUILD');
 const githubRepo = String.fromEnvironment('GITHUB_REPO');
@@ -18,7 +18,7 @@ class AvailableUpdate {
 }
 
 /// Mengecek rilis terbaru di GitHub Releases. Rilis dibuat oleh workflow
-/// dengan tag "v<versi>-b<nomor build>". Hanya bekerja untuk repo publik;
+/// dengan tag `v<versi>-b<nomor build>`. Hanya bekerja untuk repo publik;
 /// repo privat menjawab 404 dan pengecekan diam-diam dilewati.
 Future<AvailableUpdate?> checkForUpdate() async {
   if (githubRepo.isEmpty || appBuild == 0) return null;
