@@ -1,7 +1,11 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:powersync/powersync.dart' hide Column;
 
 import '../data/backend.dart';
+import '../data/repositories.dart';
 import '../domain/labels.dart';
 import '../domain/templates.dart';
 import 'kit.dart';
@@ -250,6 +254,125 @@ class TwoColumnGrid extends StatelessWidget {
 
 /// Baris tugas: lingkaran centang besar di kiri (Fitts), judul, lalu keterangan.
 /// Persyaratan berlampiran memakai tombol klip, bukan centang.
+const settingSwipeTip = 'tip_geser';
+
+/// Tip sekali: cara geser tugas. Hilang setelah ditutup atau setelah
+/// pertama kali menggeser.
+class SwipeTip extends StatefulWidget {
+  const SwipeTip({super.key});
+
+  @override
+  State<SwipeTip> createState() => _SwipeTipState();
+}
+
+class _SwipeTipState extends State<SwipeTip> {
+  late final Stream<String?> _seen = accountRepo.watchSetting(settingSwipeTip);
+
+  @override
+  Widget build(BuildContext context) {
+    final hc = context.hc;
+    return StreamBuilder<String?>(
+      stream: _seen,
+      builder: (context, snap) {
+        // Tampil hanya setelah dipastikan belum pernah ditutup.
+        if (snap.connectionState != ConnectionState.active || snap.data != null) return const SizedBox.shrink();
+        return Padding(
+          padding: const EdgeInsets.only(bottom: 10),
+          child: Container(
+            padding: const EdgeInsets.fromLTRB(14, 10, 6, 10),
+            decoration: BoxDecoration(color: hc.tone(Tone.lavender).soft, borderRadius: BorderRadius.circular(18)),
+            child: Row(children: [
+              Icon(Icons.swipe_rounded, color: hc.tone(Tone.lavender).ink),
+              const SizedBox(width: 10),
+              Expanded(
+                child: Text('Geser tugas ke kanan untuk selesai, ke kiri untuk tunda ke besok.',
+                    style: context.tt.bodySmall?.copyWith(color: hc.tone(Tone.lavender).ink)),
+              ),
+              IconButton(
+                tooltip: 'Tutup tip',
+                onPressed: () => accountRepo.setSetting(settingSwipeTip, 'selesai'),
+                icon: Icon(Icons.close_rounded, size: 18, color: hc.tone(Tone.lavender).ink),
+              ),
+            ]),
+          ),
+        );
+      },
+    );
+  }
+}
+
+/// Geser tugas: ke kanan = selesai (atau lampirkan berkas), ke kiri = tunda.
+/// Baris kembali ke tempatnya; perubahan terlihat dari datanya.
+class SwipeTask extends StatelessWidget {
+  const SwipeTask({
+    super.key,
+    required this.id,
+    required this.child,
+    this.onRight,
+    this.onLeft,
+    this.rightLabel = 'Selesai',
+    this.rightIcon = Icons.check_rounded,
+    this.leftLabel = 'Besok',
+  });
+
+  final String id;
+  final Widget child;
+  final Future<void> Function()? onRight;
+  final Future<void> Function()? onLeft;
+  final String rightLabel;
+  final IconData rightIcon;
+  final String leftLabel;
+
+  Widget _bg(BuildContext context, {required bool start}) {
+    final hc = context.hc;
+    final tone = hc.tone(start ? Tone.lime : Tone.lavender);
+    final content = [
+      Icon(start ? rightIcon : Icons.schedule_rounded, color: tone.ink, size: 22),
+      const SizedBox(width: 8),
+      Text(start ? rightLabel : leftLabel, style: context.tt.labelLarge?.copyWith(color: tone.ink)),
+    ];
+    return Container(
+      decoration: BoxDecoration(color: tone.soft, borderRadius: BorderRadius.circular(16)),
+      padding: const EdgeInsets.symmetric(horizontal: 18),
+      alignment: start ? Alignment.centerLeft : Alignment.centerRight,
+      child: Row(mainAxisSize: MainAxisSize.min, children: start ? content : content.reversed.toList()),
+    );
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final right = onRight;
+    final left = onLeft;
+    if (right == null && left == null) return child;
+    final DismissDirection direction;
+    if (right != null && left != null) {
+      direction = DismissDirection.horizontal;
+    } else if (right != null) {
+      direction = DismissDirection.startToEnd;
+    } else {
+      direction = DismissDirection.endToStart;
+    }
+    return Dismissible(
+      key: ValueKey('geser-$id'),
+      direction: direction,
+      dismissThresholds: const {DismissDirection.startToEnd: 0.3, DismissDirection.endToStart: 0.3},
+      background: _bg(context, start: right != null),
+      secondaryBackground: right != null && left != null ? _bg(context, start: false) : null,
+      confirmDismiss: (dir) async {
+        HapticFeedback.mediumImpact();
+        unawaited(accountRepo.setSetting(settingSwipeTip, 'selesai'));
+        if (dir == DismissDirection.startToEnd && right != null) {
+          await right();
+        } else if (dir == DismissDirection.endToStart && left != null) {
+          await left();
+        }
+        return false;
+      },
+      child: child,
+    );
+  }
+}
+
 class TaskRow extends StatelessWidget {
   const TaskRow({
     super.key,

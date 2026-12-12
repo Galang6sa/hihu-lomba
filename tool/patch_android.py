@@ -50,6 +50,9 @@ SHARE_FILTER = """            <!-- Bagikan teks dari WhatsApp/app lain ke Hihu L
 
 PERMISSIONS = (
     "android.permission.RECEIVE_BOOT_COMPLETED",
+    # Tambah ke kalender HP (pilih/semua); diminta saat tombolnya ditekan.
+    "android.permission.READ_CALENDAR",
+    "android.permission.WRITE_CALENDAR",
     "android.permission.POST_NOTIFICATIONS",
     "com.android.alarm.permission.SET_ALARM",
 )

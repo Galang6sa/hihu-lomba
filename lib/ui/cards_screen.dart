@@ -60,7 +60,7 @@ class _CardsScreenState extends State<CardsScreen> {
     super.dispose();
   }
 
-  Widget _card(Map<String, dynamic> c) => Selectable<Rec>(
+  Widget _card(Map<String, dynamic> c) => BulkItem<Rec>(
         controller: _selection,
         id: c['id'] as String,
         item: c,

@@ -100,7 +100,7 @@ class _TeamsScreenState extends State<TeamsScreen> {
                   index: 2,
                   child: TwoColumnGrid(children: [
                     for (final t in teams)
-                      Selectable<Rec>(
+                      BulkItem<Rec>(
                         controller: _selection,
                         id: t['id'] as String,
                         item: t,
@@ -206,6 +206,15 @@ class TeamScreen extends StatefulWidget {
 
 class _TeamScreenState extends State<TeamScreen> {
   _TeamFilter _filter = _TeamFilter.aktif;
+  final _selection = SelectionController<Rec>();
+  final _actions = lombaActions();
+  Rows _list = const [];
+
+  @override
+  void dispose() {
+    _selection.dispose();
+    super.dispose();
+  }
 
   bool _matches(Map<String, dynamic> c) {
     final archived = c['archived_at'] != null;
@@ -232,8 +241,15 @@ class _TeamScreenState extends State<TeamScreen> {
                 stream: () => cardRepo.watchTeamCards(widget.teamId),
                 builder: (context, cards) {
                   final list = cards.where(_matches).toList();
+                  _list = list;
+                  _selection.sync({for (final c in cards) c['id'] as String: c});
                   final wins = cards.where((c) => c['result'] == 'juara' || c['result'] == 'finalis').toList();
-                  return Stack(children: [
+                  return SelectionScope<Rec>(
+                    controller: _selection,
+                    actions: _actions,
+                    noun: 'lomba',
+                    all: () => {for (final c in _list) c['id'] as String: c},
+                    child: Stack(children: [
                     ListView(
                       padding: const EdgeInsets.fromLTRB(hPage, 4, hPage, 110),
                       children: [
@@ -350,6 +366,7 @@ class _TeamScreenState extends State<TeamScreen> {
                             ),
                           ),
                         ],
+                        _Workload(teamId: widget.teamId),
                         const SizedBox(height: 18),
                         PillRow(padding: EdgeInsets.zero, children: [
                           for (final f in _TeamFilter.values)
@@ -369,7 +386,10 @@ class _TeamScreenState extends State<TeamScreen> {
                                 };
                               }).length,
                               selected: _filter == f,
-                              onTap: () => setState(() => _filter = f),
+                              onTap: () {
+                                _selection.clear();
+                                setState(() => _filter = f);
+                              },
                             ),
                         ]),
                         const SizedBox(height: 14),
@@ -394,10 +414,16 @@ class _TeamScreenState extends State<TeamScreen> {
                               padding: const EdgeInsets.only(bottom: 10),
                               child: Appear(
                                 index: i + 2,
-                                child: CompetitionCard(
-                                  card: list[i],
-                                  showTeam: false,
-                                  onTap: () => openCard(context, list[i]['id'] as String),
+                                child: BulkItem<Rec>(
+                                  controller: _selection,
+                                  id: list[i]['id'] as String,
+                                  item: list[i],
+                                  radius: 28,
+                                  child: CompetitionCard(
+                                    card: list[i],
+                                    showTeam: false,
+                                    onTap: () => openCard(context, list[i]['id'] as String),
+                                  ),
                                 ),
                               ),
                             ),
@@ -423,7 +449,8 @@ class _TeamScreenState extends State<TeamScreen> {
                         ),
                       ),
                     ),
-                  ]);
+                  ]),
+                  );
                 },
               );
             },
@@ -671,7 +698,7 @@ class _MembersScreenState extends State<MembersScreen> {
                   Widget row(Map<String, dynamic> m) {
                     final me = m['user_id'] == currentUserId;
                     final canManage = myRole == 'ketua' && m['status'] == 'aktif' && !me;
-                    return Selectable<Rec>(
+                    return BulkItem<Rec>(
                       controller: _selection,
                       id: m['user_id'] as String,
                       item: m,
@@ -755,6 +782,92 @@ class _MembersScreenState extends State<MembersScreen> {
         ),
         ),
       ),
+    );
+  }
+}
+
+/// Beban kerja anggota: tugas aktif, lewat tenggat, dan tenggat minggu ini.
+/// Membantu ketua membagi tugas dengan adil.
+class _Workload extends StatelessWidget {
+  const _Workload({required this.teamId});
+
+  final String teamId;
+
+  @override
+  Widget build(BuildContext context) {
+    return Live<List<Workload>>(
+      stream: () => peopleRepo.watchWorkload(teamId),
+      builder: (context, rows) {
+        if (rows.length < 2 && (rows.isEmpty || rows.first.open == 0)) return const SizedBox.shrink();
+        final hc = context.hc;
+        final most = rows.map((r) => r.open).fold<int>(0, (a, b) => a > b ? a : b);
+        final idle = rows.where((r) => r.open == 0).map((r) => r.name ?? 'Anggota').toList();
+        final uneven = most >= 3 && idle.isNotEmpty;
+        return Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+          const SectionTitle('Beban kerja'),
+          FlatCard(
+            padding: const EdgeInsets.fromLTRB(14, 10, 14, 10),
+            child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+              for (final r in rows)
+                Pressable(
+                  onTap: () => showMemberCard(context, userId: r.userId, teamId: teamId),
+                  semanticLabel: '${r.name ?? 'Anggota'}, ${r.open} tugas aktif',
+                  child: Padding(
+                    padding: const EdgeInsets.symmetric(vertical: 6),
+                    child: Row(children: [
+                      Avatar(r.name, userId: r.userId, size: 32),
+                      const SizedBox(width: 10),
+                      Expanded(
+                        child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                          Row(children: [
+                            Expanded(
+                              child: Text(r.userId == currentUserId ? 'Kamu' : (r.name ?? 'Anggota'),
+                                  maxLines: 1, overflow: TextOverflow.ellipsis, style: context.tt.titleSmall),
+                            ),
+                            Text('${r.open} aktif', style: context.tt.labelMedium?.copyWith(color: hc.ink2)),
+                          ]),
+                          const SizedBox(height: 5),
+                          ClipRRect(
+                            borderRadius: BorderRadius.circular(99),
+                            child: Stack(children: [
+                              Container(height: 8, color: hc.muted),
+                              FractionallySizedBox(
+                                alignment: Alignment.centerLeft,
+                                widthFactor: most == 0 ? 0 : r.open / most,
+                                child: Container(
+                                  height: 8,
+                                  color: r.overdue > 0 ? hc.tone(Tone.coral).strong : hc.tone(Tone.blue).strong,
+                                ),
+                              ),
+                            ]),
+                          ),
+                          if (r.overdue > 0 || r.thisWeek > 0 || r.done > 0) ...[
+                            const SizedBox(height: 4),
+                            Text(
+                              [
+                                if (r.overdue > 0) '${r.overdue} lewat tenggat',
+                                if (r.thisWeek > 0) '${r.thisWeek} tenggat minggu ini',
+                                if (r.done > 0) '${r.done} selesai',
+                              ].join(' · '),
+                              style: context.tt.bodySmall?.copyWith(color: r.overdue > 0 ? hc.tone(Tone.coral).ink : hc.ink3),
+                            ),
+                          ],
+                        ]),
+                      ),
+                    ]),
+                  ),
+                ),
+              if (uneven) ...[
+                const SizedBox(height: 6),
+                Text(
+                  'Belum rata: ${idle.take(2).join(', ')}${idle.length > 2 ? ' dan lainnya' : ''} belum pegang tugas aktif.',
+                  style: context.tt.bodySmall?.copyWith(color: hc.ink2),
+                ),
+              ],
+            ]),
+          ),
+        ]);
+      },
     );
   }
 }

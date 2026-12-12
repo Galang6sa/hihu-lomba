@@ -700,7 +700,11 @@ abstract final class AvatarBook {
 
   static AvatarLook? parse({String? photo, String? preset, String? googleUrl}) {
     if (photo != null && photo.isNotEmpty) {
-      final bytes = _decoded[photo] ??= _safeDecode(photo);
+      var bytes = _decoded[photo];
+      if (bytes == null) {
+        bytes = _safeDecode(photo);
+        if (bytes != null) _decoded[photo] = bytes;
+      }
       if (bytes != null) return AvatarLook(photo: bytes);
     }
     // Belum memilih apa pun: foto akun Google jika ada. "inisial:nama" = inisial.

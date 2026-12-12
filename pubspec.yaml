@@ -39,6 +39,8 @@ dependencies:
   image: ^4.5.0
   # Membagikan gambar recap ke WA, IG, dan app lain.
   share_plus: ^13.0.0
+  # Ekspor PDF (laporan LPJ/SKPI, proposal bantuan dana), Dart murni.
+  pdf: ^3.11.3
 
 dev_dependencies:
   flutter_test:

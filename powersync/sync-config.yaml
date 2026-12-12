@@ -46,6 +46,7 @@ streams:
       - SELECT * FROM notes WHERE team_id IN my_teams
       - SELECT * FROM files WHERE team_id IN my_teams
       - SELECT * FROM file_folders WHERE team_id IN my_teams
+      - SELECT * FROM team_templates WHERE team_id IN my_teams
       - SELECT * FROM meeting_polls WHERE team_id IN my_teams
       - SELECT * FROM meeting_poll_options WHERE team_id IN my_teams
       - SELECT * FROM meeting_poll_votes WHERE team_id IN my_teams

@@ -61,8 +61,8 @@ class SelectionController<T> extends ChangeNotifier {
 }
 
 /// Satu aksi untuk item terpilih.
-class SelectAction<T> {
-  const SelectAction({
+class BulkAction<T> {
+  const BulkAction({
     required this.label,
     required this.icon,
     required this.run,
@@ -102,7 +102,7 @@ class SelectionScope<T> extends StatelessWidget {
   });
 
   final SelectionController<T> controller;
-  final List<SelectAction<T>> actions;
+  final List<BulkAction<T>> actions;
   final Widget child;
 
   /// "lomba", "tugas", "berkas", ...
@@ -115,7 +115,7 @@ class SelectionScope<T> extends StatelessWidget {
   Widget build(BuildContext context) {
     // Tab yang sedang tidak tampil (IndexedStack) melepas pilihannya, supaya
     // tombol kembali di tab lain tidak tertahan.
-    final shown = TickerMode.of(context);
+    final shown = TickerMode.valuesOf(context).enabled;
     if (!shown && controller.active) WidgetsBinding.instance.addPostFrameCallback((_) => controller.clear());
     return ListenableBuilder(
       listenable: controller,
@@ -165,24 +165,24 @@ class _SelectionBar<T> extends StatelessWidget {
   const _SelectionBar({super.key, required this.controller, required this.actions, required this.noun, this.all});
 
   final SelectionController<T> controller;
-  final List<SelectAction<T>> actions;
+  final List<BulkAction<T>> actions;
   final String noun;
   final Map<String, T> Function()? all;
 
-  Future<void> _run(BuildContext context, SelectAction<T> action) async {
+  Future<void> _run(BuildContext context, BulkAction<T> action) async {
     final items = controller.items;
     final clear = await action.run(context, items);
     if (clear) controller.clear();
   }
 
-  Future<void> _more(BuildContext context, List<SelectAction<T>> available) async {
+  Future<void> _more(BuildContext context, List<BulkAction<T>> available) async {
     final everything = all?.call();
-    final canSelectAll = everything != null && everything.length > controller.count;
     final choice = await showOptionsSheet<int>(
       context,
       title: '${controller.count} $noun dipilih',
       options: [
-        if (canSelectAll) SheetOption(-1, 'Pilih semua (${everything.length})', Icons.select_all_rounded),
+        if (everything != null && everything.length > controller.count)
+          SheetOption(-1, 'Pilih semua (${everything.length})', Icons.select_all_rounded),
         for (var i = 0; i < available.length; i++)
           SheetOption(i, available[i].label, available[i].icon, tone: available[i].tone, danger: available[i].danger),
       ],
@@ -256,8 +256,8 @@ class _SelectionBar<T> extends StatelessWidget {
 /// Item yang bisa dipilih: tahan lama untuk mulai, ketuk untuk menambah atau
 /// melepas selama mode pilih aktif. Di luar mode pilih, ketukan diteruskan ke
 /// [child] seperti biasa.
-class Selectable<T> extends StatelessWidget {
-  const Selectable({
+class BulkItem<T> extends StatelessWidget {
+  const BulkItem({
     super.key,
     required this.controller,
     required this.id,
@@ -308,7 +308,13 @@ class Selectable<T> extends StatelessWidget {
           onLongPressHint: active ? null : 'pilih',
           child: GestureDetector(
             behavior: HitTestBehavior.opaque,
-            onLongPress: () => active ? controller.toggle(id, item) : controller.start(id, item),
+            onLongPress: () {
+              if (active) {
+                controller.toggle(id, item);
+              } else {
+                controller.start(id, item);
+              }
+            },
             onTap: active ? () => controller.toggle(id, item) : null,
             child: Stack(children: [
               AbsorbPointer(

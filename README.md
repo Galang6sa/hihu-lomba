@@ -130,6 +130,13 @@ commit folder `android/` sendiri, workflow tetap memakainya dan hanya menjalanka
 - **Tahan lama untuk memilih** lomba, tim, anggota, tugas, atau berkas, lalu jalankan satu aksi untuk semuanya
   (arsipkan, sematkan, ubah status, tugaskan, atur tenggat, pindah folder, hapus, keluar, **bubarkan tim**)
 - **Foto profil** dari galeri atau karakter trio (bawaan: foto akun Google) dan **ikon app** pilihan (Semi, Heksa, Koko, Trio)
+- **Geser tugas**: kanan = selesai (atau lampirkan), kiri = tunda ke besok
+- **Cek kesiapan H-3**: persyaratan tanpa berkas diingatkan ke PJ (yang belum ada PJ ke ketua) + kartu di lomba dan pesan WA
+- **Pengingat awal periode** ("Mulai hari ini: Pendaftaran")
+- **Beban kerja** per anggota di halaman tim dan saat memilih PJ
+- **Template tim**: simpan struktur lomba, pakai lagi saat membuat lomba baru
+- **Ekspor PDF**: laporan LPJ/SKPI dan proposal permohonan bantuan dana (dengan RAB), dibuat di HP
+- **Tambah ke kalender HP**: pilih tahap/tugas atau semuanya sekaligus (izin kalender diminta saat dipakai)
 - **Recap animasi** per lomba dan per tahun (gaya story, bisa dibagikan sebagai gambar)
 - Beranda selalu terisi: lomba berjalan, tugas tanpa PJ, aktivitas terbaru; **pencarian** offline; **daftar keputusan** per lomba dan per tim
 - **@mention** di catatan (notifikasi ke yang disebut), notifikasi keputusan baru; **kartu profil anggota**; **logo tim dan lomba**

@@ -62,6 +62,8 @@ final schema = Schema([
     Column.text('criteria_table'),
     Column.text('prizes_table'),
     Column.text('logo_data'),
+    Column.text('budget_table'),
+    Column.text('report_meta'),
     Column.text('archived_at'),
     Column.text('deleted_at'),
     Column.text('created_by'),
@@ -175,6 +177,17 @@ final schema = Schema([
     Column.text('updated_at'),
   ], indexes: [
     Index.ascending('files_card', ['card_id']),
+  ]),
+  Table('team_templates', [
+    Column.text('team_id'),
+    Column.text('name'),
+    Column.text('kind'),
+    Column.text('data'),
+    Column.text('created_by'),
+    Column.text('created_at'),
+    Column.text('updated_at'),
+  ], indexes: [
+    Index.ascending('team_templates_team', ['team_id']),
   ]),
   Table('file_folders', [
     Column.text('card_id'),

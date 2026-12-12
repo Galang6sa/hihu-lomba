@@ -108,6 +108,7 @@ void startReminderSync() {
         SELECT (SELECT COUNT(*) || ':' || COALESCE(MAX(updated_at), '') FROM tasks) AS t,
                (SELECT COUNT(*) || ':' || COALESCE(MAX(updated_at), '') FROM card_stages) AS s,
                (SELECT COUNT(*) || ':' || COALESCE(MAX(updated_at), '') FROM cards) AS c,
+               (SELECT COUNT(*) || ':' || COALESCE(MAX(updated_at), '') FROM files) AS f,
                (SELECT group_concat(id || '=' || value) FROM app_settings) AS g
       ''')
       .listen((_) {
@@ -182,6 +183,36 @@ Future<void> rescheduleReminders() async {
     for (final s in stages) {
       plan(s['title'] as String? ?? 'Tahap', s['card_title'] as String? ?? 'Lomba', s['due_at'], s['card_id'] as String,
           'Tahap');
+    }
+
+    // Awal periode tahap: "Pendaftaran dibuka hari ini".
+    final starts = await db.getAll('''
+      SELECT s.title, s.starts_at, s.card_id, c.title AS card_title
+      FROM card_stages s JOIN cards c ON c.id = s.card_id
+      WHERE s.outcome IS NULL AND s.starts_at IS NOT NULL
+        AND c.archived_at IS NULL AND c.deleted_at IS NULL AND c.status != 'selesai'
+    ''');
+    for (final s in starts) {
+      final start = parseTime(s['starts_at']);
+      if (start == null) continue;
+      final when = DateTime(start.year, start.month, start.day, hour);
+      if (when.isAfter(now.add(const Duration(minutes: 1)))) {
+        items.add(_Item(when, 'Mulai hari ini: ${s['title'] ?? 'Tahap'}', s['card_title'] as String? ?? 'Lomba',
+            s['card_id'] as String));
+      }
+    }
+
+    // Cek kesiapan H-3: persyaratan yang belum ada berkasnya, ke PJ-nya
+    // (yang belum ada PJ ke ketua tim).
+    for (final r in await readinessRepo.mine()) {
+      final deadline = r.deadline;
+      if (deadline == null || deadline.isBefore(now)) continue;
+      final h3 = DateTime(deadline.year, deadline.month, deadline.day - 3, hour);
+      final when = h3.isAfter(now.add(const Duration(minutes: 1))) ? h3 : null;
+      if (when == null) continue;
+      final who = r.assigneeId == null ? ' (belum ada PJ)' : '';
+      items.add(_Item(when, 'Cek kesiapan: ${r.title}$who',
+          'Belum ada berkasnya, deadline 3 hari lagi · ${r.cardTitle}', r.cardId));
     }
     items.sort((a, b) => a.when.compareTo(b.when));
 

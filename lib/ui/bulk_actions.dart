@@ -32,13 +32,13 @@ String _count(List<Rec> items, String noun) => items.length == 1 ? '"${items.fir
 // Lomba
 // ---------------------------------------------------------------------------
 
-List<SelectAction<Rec>> lombaActions() {
+List<BulkAction<Rec>> lombaActions() {
   bool writable(List<Rec> items) => items.every((c) => c['my_role'] != 'pembimbing');
   bool allArchived(List<Rec> items) => items.every((c) => c['archived_at'] != null);
   bool allPinned(List<Rec> items) => items.every((c) => _truthy(c['pinned']));
 
   return [
-    SelectAction(
+    BulkAction(
       label: 'Sematkan di Hari ini',
       icon: Icons.push_pin_rounded,
       tone: Tone.lime,
@@ -46,13 +46,13 @@ List<SelectAction<Rec>> lombaActions() {
       run: (context, items) => _each(context, items, (c) => cardRepo.setPinned(c['id'] as String, c['team_id'] as String, true),
           success: 'Disematkan di Hari ini'),
     ),
-    SelectAction(
+    BulkAction(
       label: 'Lepas sematan',
       icon: Icons.push_pin_outlined,
       when: allPinned,
       run: (context, items) => _each(context, items, (c) => cardRepo.setPinned(c['id'] as String, c['team_id'] as String, false)),
     ),
-    SelectAction(
+    BulkAction(
       label: 'Arsipkan',
       icon: Icons.archive_rounded,
       when: (items) => writable(items) && items.every((c) => c['archived_at'] == null),
@@ -68,14 +68,14 @@ List<SelectAction<Rec>> lombaActions() {
         return ok;
       },
     ),
-    SelectAction(
+    BulkAction(
       label: 'Keluarkan dari arsip',
       icon: Icons.unarchive_rounded,
       when: (items) => writable(items) && allArchived(items),
       run: (context, items) =>
           _each(context, items, (c) => cardRepo.setArchived(c['id'] as String, false), success: 'Kembali ke daftar aktif'),
     ),
-    SelectAction(
+    BulkAction(
       label: 'Pindahkan ke sampah',
       icon: Icons.delete_outline_rounded,
       danger: true,
@@ -101,7 +101,7 @@ List<SelectAction<Rec>> lombaActions() {
         return done;
       },
     ),
-    SelectAction(
+    BulkAction(
       label: 'Ubah status',
       icon: Icons.flag_rounded,
       tone: Tone.blue,
@@ -122,7 +122,7 @@ List<SelectAction<Rec>> lombaActions() {
             success: 'Status diubah ke ${cardStatusLabels[status] ?? status}');
       },
     ),
-    SelectAction(
+    BulkAction(
       label: 'Buka',
       icon: Icons.open_in_new_rounded,
       single: true,
@@ -131,7 +131,7 @@ List<SelectAction<Rec>> lombaActions() {
         return true;
       },
     ),
-    SelectAction(
+    BulkAction(
       label: 'Bagikan ringkasan ke WA',
       icon: Icons.send_rounded,
       single: true,
@@ -140,7 +140,7 @@ List<SelectAction<Rec>> lombaActions() {
         return true;
       },
     ),
-    SelectAction(
+    BulkAction(
       label: 'Duplikat untuk tahun depan',
       icon: Icons.copy_all_rounded,
       single: true,
@@ -158,10 +158,10 @@ List<SelectAction<Rec>> lombaActions() {
 // Tim
 // ---------------------------------------------------------------------------
 
-List<SelectAction<Rec>> teamActions() {
+List<BulkAction<Rec>> teamActions() {
   bool leader(List<Rec> items) => items.every((t) => t['role'] == 'ketua');
   return [
-    SelectAction(
+    BulkAction(
       label: 'Ganti nama tim',
       icon: Icons.edit_rounded,
       single: true,
@@ -173,7 +173,7 @@ List<SelectAction<Rec>> teamActions() {
         return runAction(context, () => teamRepo.rename(t['id'] as String, name), success: 'Nama tim diganti');
       },
     ),
-    SelectAction(
+    BulkAction(
       label: 'Ganti logo',
       icon: Icons.image_rounded,
       single: true,
@@ -184,7 +184,7 @@ List<SelectAction<Rec>> teamActions() {
         return true;
       },
     ),
-    SelectAction(
+    BulkAction(
       label: 'Bubarkan tim',
       icon: Icons.delete_forever_rounded,
       danger: true,
@@ -195,7 +195,7 @@ List<SelectAction<Rec>> teamActions() {
         return true;
       },
     ),
-    SelectAction(
+    BulkAction(
       label: 'Kirim undangan lewat WA',
       icon: Icons.send_rounded,
       single: true,
@@ -206,7 +206,7 @@ List<SelectAction<Rec>> teamActions() {
         return true;
       },
     ),
-    SelectAction(
+    BulkAction(
       label: 'Salin kode tim',
       icon: Icons.content_copy_rounded,
       single: true,
@@ -216,7 +216,7 @@ List<SelectAction<Rec>> teamActions() {
         return true;
       },
     ),
-    SelectAction(
+    BulkAction(
       label: 'Keluar dari tim',
       icon: Icons.logout_rounded,
       danger: true,
@@ -274,8 +274,8 @@ Future<bool> disbandTeamFlow(BuildContext context, {required String teamId, requ
 // Anggota tim (untuk ketua)
 // ---------------------------------------------------------------------------
 
-List<SelectAction<Rec>> memberActions(String teamId) => [
-      SelectAction(
+List<BulkAction<Rec>> memberActions(String teamId) => [
+      BulkAction(
         label: 'Jadikan ketua',
         icon: Icons.star_rounded,
         tone: Tone.lime,
@@ -287,14 +287,14 @@ List<SelectAction<Rec>> memberActions(String teamId) => [
           success: '${items.first['display_name'] ?? 'Anggota'} sekarang ketua',
         ),
       ),
-      SelectAction(
+      BulkAction(
         label: 'Jadikan anggota biasa',
         icon: Icons.star_border_rounded,
         single: true,
         when: (items) => items.first['role'] == 'ketua',
         run: (context, items) => runAction(context, () => teamRepo.setMemberRole(teamId, items.first['user_id'] as String, 'anggota')),
       ),
-      SelectAction(
+      BulkAction(
         label: 'Keluarkan dari tim',
         icon: Icons.person_remove_rounded,
         danger: true,

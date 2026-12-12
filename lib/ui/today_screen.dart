@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import '../data/backend.dart';
 import '../data/repositories.dart';
 import '../domain/labels.dart';
+import '../domain/schedule.dart';
 import '../update/update_check.dart';
 import 'flows.dart';
 import 'kit.dart';
@@ -113,6 +114,7 @@ class _TodayScreenState extends State<TodayScreen> {
                           onAction: () => setState(() => _allTasks = !_allTasks),
                         ),
                       ),
+                      const SwipeTip(),
                       Appear(
                         index: 3,
                         child: FlatCard(
@@ -155,20 +157,40 @@ class _TodayScreenState extends State<TodayScreen> {
     );
   }
 
+  /// Geser kiri: tunda ke besok (atau +1 hari), bisa dibatalkan.
+  Future<void> _postpone(Map<String, dynamic> t) async {
+    final id = t['id'] as String;
+    final old = parseTime(t['due_at']);
+    final next = postponeDue(old);
+    final ok = await runAction(context, () => taskRepo.setDue(id, next));
+    if (ok && mounted) {
+      showMessage(context, 'Ditunda ke ${formatDate(next, withTime: next.hour != 23)}',
+          actionLabel: 'Batal', onAction: () => taskRepo.setDue(id, old));
+    }
+  }
+
   Widget _myTaskRow(Map<String, dynamic> t, int openCount) {
     final needs = asInt(t['requires_attachment']) == 1;
-    return TaskRow(
+    final attach = () => attachFlow(
+          context,
+          cardId: t['card_id'] as String,
+          teamId: t['team_id'] as String,
+          taskId: t['id'] as String,
+          title: t['title'] as String? ?? '',
+        );
+    return SwipeTask(
+      id: t['id'] as String,
+      onRight: needs ? attach : () => _toggle(t, true, openCount),
+      rightLabel: needs ? 'Lampirkan' : 'Selesai',
+      rightIcon: needs ? Icons.attach_file_rounded : Icons.check_rounded,
+      onLeft: () => _postpone(t),
+      leftLabel: postponeLabel(parseTime(t['due_at'])),
+      child: TaskRow(
       title: t['title'] as String? ?? '',
       done: false,
       needsAttachment: needs,
       onToggle: (v) => _toggle(t, v, openCount),
-      onAttach: () => attachFlow(
-        context,
-        cardId: t['card_id'] as String,
-        teamId: t['team_id'] as String,
-        taskId: t['id'] as String,
-        title: t['title'] as String? ?? '',
-      ),
+      onAttach: attach,
       onTap: () => openCard(context, t['card_id'] as String),
       meta: [
         Text(
@@ -179,6 +201,7 @@ class _TodayScreenState extends State<TodayScreen> {
         ),
         if (parseTime(t['due_at']) != null) dueTag(parseTime(t['due_at'])),
       ],
+      ),
     );
   }
 }

@@ -488,13 +488,14 @@ class TimelineRepository {
   Stream<Rows> watch({String? cardId}) => _watch('''
     SELECT * FROM (
       SELECT 'tahap' AS type, s.id, s.card_id, c.title AS card_title, s.title, s.starts_at, s.due_at,
-             NULL AS done_at, s.outcome, NULL AS assignee_name, s.position AS position, s.created_at
+             NULL AS done_at, s.outcome, NULL AS assignee_name, NULL AS assignee_id, s.position AS position, s.created_at
       FROM card_stages s JOIN cards c ON c.id = s.card_id
       WHERE c.deleted_at IS NULL AND s.due_at IS NOT NULL
         AND (?1 IS NOT NULL OR (c.archived_at IS NULL AND c.status != 'selesai'))
         AND (?1 IS NULL OR s.card_id = ?1)
       UNION ALL
-      SELECT 'tugas', t.id, t.card_id, c.title, t.title, t.starts_at, t.due_at, t.done_at, NULL, p.display_name, 0, t.created_at
+      SELECT 'tugas', t.id, t.card_id, c.title, t.title, t.starts_at, t.due_at, t.done_at, NULL, p.display_name, t.assignee_id,
+             0, t.created_at
       FROM tasks t JOIN cards c ON c.id = t.card_id LEFT JOIN profiles p ON p.id = t.assignee_id
       WHERE t.deleted_at IS NULL AND c.deleted_at IS NULL AND t.due_at IS NOT NULL
         AND ((?1 IS NOT NULL AND t.card_id = ?1) OR (?1 IS NULL AND t.assignee_id = ?2 AND c.archived_at IS NULL))
@@ -609,7 +610,72 @@ class RecapRepository {
 // Profil anggota
 // ---------------------------------------------------------------------------
 
+/// Beban kerja satu anggota di satu tim.
+class Workload {
+  const Workload({
+    required this.userId,
+    required this.name,
+    required this.open,
+    required this.overdue,
+    required this.thisWeek,
+    required this.done,
+  });
+
+  final String userId;
+  final String? name;
+
+  /// Tugas aktif (belum selesai) di lomba yang masih berjalan.
+  final int open;
+  final int overdue;
+
+  /// Tenggat dalam 7 hari ke depan.
+  final int thisWeek;
+  final int done;
+}
+
 class PeopleRepository {
+  /// Beban kerja anggota aktif tim, terbanyak di atas.
+  Stream<List<Workload>> watchWorkload(String teamId) => _watch('''
+    SELECT m.user_id, p.display_name,
+           (SELECT group_concat(COALESCE(t.due_at, '-'), '|') FROM tasks t JOIN cards c ON c.id = t.card_id
+             WHERE t.assignee_id = m.user_id AND c.team_id = m.team_id AND t.done_at IS NULL AND t.deleted_at IS NULL
+               AND c.deleted_at IS NULL AND c.archived_at IS NULL AND c.status != 'selesai') AS dues,
+           (SELECT COUNT(*) FROM tasks t JOIN cards c ON c.id = t.card_id
+             WHERE t.assignee_id = m.user_id AND c.team_id = m.team_id AND t.done_at IS NOT NULL
+               AND t.deleted_at IS NULL AND c.deleted_at IS NULL) AS done_tasks
+    FROM team_members m
+    LEFT JOIN profiles p ON p.id = m.user_id
+    WHERE m.team_id = ? AND m.status = 'aktif'
+  ''', [teamId]).map((rows) {
+        final now = DateTime.now();
+        final week = now.add(const Duration(days: 7));
+        final out = <Workload>[];
+        for (final r in rows) {
+          final dues = (r['dues'] as String?)?.split('|') ?? const <String>[];
+          var overdue = 0;
+          var soon = 0;
+          for (final d in dues) {
+            final t = parseTime(d);
+            if (t == null) continue;
+            if (t.isBefore(now)) {
+              overdue++;
+            } else if (t.isBefore(week)) {
+              soon++;
+            }
+          }
+          out.add(Workload(
+            userId: r['user_id'] as String,
+            name: r['display_name'] as String?,
+            open: dues.length,
+            overdue: overdue,
+            thisWeek: soon,
+            done: asIntValue(r['done_tasks']),
+          ));
+        }
+        out.sort((a, b) => b.open != a.open ? b.open.compareTo(a.open) : (a.name ?? '').compareTo(b.name ?? ''));
+        return out;
+      });
+
   Stream<Map<String, dynamic>?> watchMember(String userId, String? teamId) => _watch('''
     SELECT p.id, p.display_name, p.avatar_url,
            (SELECT role FROM team_members WHERE team_id = ?2 AND user_id = ?1 AND status = 'aktif') AS team_role,
@@ -648,3 +714,228 @@ final searchRepo = SearchRepository();
 final timelineRepo = TimelineRepository();
 final recapRepo = RecapRepository();
 final peopleRepo = PeopleRepository();
+
+// ---------------------------------------------------------------------------
+// Cek kesiapan: persyaratan tanpa lampiran
+// ---------------------------------------------------------------------------
+
+/// Persyaratan (tugas wajib lampiran) yang belum selesai dan belum ada berkasnya.
+class ReadinessItem {
+  const ReadinessItem({
+    required this.taskId,
+    required this.title,
+    required this.cardId,
+    required this.cardTitle,
+    required this.teamId,
+    this.assigneeId,
+    this.assigneeName,
+    this.deadline,
+  });
+
+  final String taskId;
+  final String title;
+  final String cardId;
+  final String cardTitle;
+  final String teamId;
+  final String? assigneeId;
+  final String? assigneeName;
+
+  /// Tenggat tugas, deadline tahapnya, atau tahap terdekat lomba.
+  final DateTime? deadline;
+}
+
+class ReadinessRepository {
+  static const _sql = '''
+    SELECT t.id, t.title, t.card_id, t.team_id, t.assignee_id, p.display_name AS assignee_name,
+           c.title AS card_title, t.due_at, st.due_at AS stage_due,
+           (SELECT group_concat(s2.due_at, '|') FROM card_stages s2
+             WHERE s2.card_id = t.card_id AND s2.outcome IS NULL AND s2.due_at IS NOT NULL) AS stage_dues
+    FROM tasks t
+    JOIN cards c ON c.id = t.card_id
+    LEFT JOIN card_stages st ON st.id = t.stage_id
+    LEFT JOIN profiles p ON p.id = t.assignee_id
+    WHERE t.requires_attachment = 1 AND t.done_at IS NULL AND t.deleted_at IS NULL
+      AND NOT EXISTS (SELECT 1 FROM files f WHERE f.task_id = t.id AND f.deleted_at IS NULL)
+      AND c.archived_at IS NULL AND c.deleted_at IS NULL AND c.status != 'selesai'
+  ''';
+
+  static List<ReadinessItem> _items(Rows rows) {
+    final out = <ReadinessItem>[];
+    for (final r in rows) {
+      final dues = ((r['stage_dues'] as String?) ?? '').split('|').map(parseTime).whereType<DateTime>();
+      out.add(ReadinessItem(
+        taskId: r['id'] as String,
+        title: r['title'] as String? ?? 'Persyaratan',
+        cardId: r['card_id'] as String,
+        cardTitle: r['card_title'] as String? ?? 'Lomba',
+        teamId: r['team_id'] as String,
+        assigneeId: r['assignee_id'] as String?,
+        assigneeName: r['assignee_name'] as String?,
+        deadline: effectiveDeadline(taskDue: parseTime(r['due_at']), stageDue: parseTime(r['stage_due']), cardStageDues: dues),
+      ));
+    }
+    out.sort((a, b) => (a.deadline ?? DateTime(9999)).compareTo(b.deadline ?? DateTime(9999)));
+    return out;
+  }
+
+  Stream<List<ReadinessItem>> watchCard(String cardId) => _watch('$_sql AND t.card_id = ?', [cardId]).map(_items);
+
+  /// Untuk pengingat di HP ini: persyaratan yang aku pegang, ditambah yang
+  /// belum ada PJ di tim yang aku ketuai.
+  Future<List<ReadinessItem>> mine() async {
+    final rows = await db.getAll('''
+      $_sql AND (t.assignee_id = ?1 OR (t.assignee_id IS NULL AND EXISTS (
+        SELECT 1 FROM team_members m WHERE m.team_id = t.team_id AND m.user_id = ?1
+          AND m.status = 'aktif' AND m.role = 'ketua')))
+    ''', [currentUserId]);
+    return _items(rows.map((r) => Map<String, dynamic>.of(r)).toList());
+  }
+}
+
+final readinessRepo = ReadinessRepository();
+
+/// Pesan WA "cek kesiapan" berisi persyaratan yang belum ada berkasnya per PJ.
+String readinessMessage(String lomba, List<ReadinessItem> items) {
+  final lines = <String>['Cek kesiapan $lomba:'];
+  for (final i in items) {
+    final when = i.deadline == null ? '' : ' (deadline ${formatDate(i.deadline)})';
+    lines.add('- ${i.title}$when · ${i.assigneeName ?? 'belum ada PJ'}');
+  }
+  lines.add('Lampirkan berkasnya di app Hihu Lomba ya.');
+  return lines.join('\n');
+}
+
+// ---------------------------------------------------------------------------
+// Template lomba milik tim
+// ---------------------------------------------------------------------------
+
+class TemplateRepository {
+  /// Template semua timku, terbaru di atas.
+  Stream<Rows> watchMine() => _watch('''
+    SELECT tt.id, tt.team_id, tt.name, tt.kind, tt.data, tt.created_by, tt.updated_at, t.name AS team_name
+    FROM team_templates tt JOIN teams t ON t.id = tt.team_id
+    ORDER BY tt.updated_at DESC
+  ''');
+
+  Stream<Rows> watchTeam(String teamId) => _watch(
+      'SELECT id, team_id, name, kind, data, created_by, updated_at FROM team_templates WHERE team_id = ? ORDER BY name COLLATE NOCASE',
+      [teamId]);
+
+  static TeamTemplateData? parse(Map<String, dynamic> row) {
+    try {
+      return TeamTemplateData.fromJson(jsonDecode(row['data'] as String? ?? ''));
+    } catch (_) {
+      return null;
+    }
+  }
+
+  /// Menyimpan struktur lomba [cardId] sebagai template timnya.
+  Future<void> saveFromCard(String cardId, String name) async {
+    final userId = _requireUser();
+    final card = await db.get('SELECT * FROM cards WHERE id = ?', [cardId]);
+    final categories = await db.getAll(
+        'SELECT id, name FROM task_categories WHERE card_id = ? ORDER BY position', [cardId]);
+    final categoryNames = {for (final c in categories) c['id'] as String: c['name'] as String? ?? 'Lainnya'};
+    final stages = await db.getAll('SELECT title FROM card_stages WHERE card_id = ? ORDER BY position', [cardId]);
+    final tasks = await db.getAll(
+        'SELECT title, category_id, requires_attachment FROM tasks WHERE card_id = ? AND deleted_at IS NULL ORDER BY created_at',
+        [cardId]);
+    final folders = await db.getAll('SELECT id, parent_id, name, position FROM file_folders WHERE card_id = ? ORDER BY position', [cardId]);
+    final byId = {for (final f in folders) f['id'] as String: f};
+    String path(Map<String, dynamic> f, [int guard = 0]) {
+      final parent = byId[f['parent_id']];
+      final name = (f['name'] as String? ?? 'Folder').replaceAll('/', '-');
+      return parent == null || guard > 12 ? name : '${path(parent, guard + 1)}/$name';
+    }
+
+    final data = TeamTemplateData(
+      kind: card['kind'] as String? ?? 'lainnya',
+      structure: CardTemplate(
+        categories: [for (final c in categories) c['name'] as String? ?? 'Lainnya'],
+        stages: [for (final st in stages) st['title'] as String? ?? 'Tahap'],
+        tasks: [
+          for (final t in tasks)
+            TemplateTask(t['title'] as String? ?? 'Tugas', categoryNames[t['category_id']] ?? adminCategory,
+                attachment: asIntValue(t['requires_attachment']) == 1),
+        ],
+        folders: [for (final f in folders) path(Map<String, dynamic>.of(f))],
+      ),
+      fields: {
+        for (final key in TeamTemplateData.copiedFields)
+          if ((card[key] as String? ?? '').isNotEmpty) key: card[key] as String,
+      },
+    );
+    var json = jsonEncode(data.toJson());
+    if (json.length > 60000) {
+      // Tabel kriteria/hadiah yang sangat panjang tidak ikut.
+      json = jsonEncode(TeamTemplateData(kind: data.kind, structure: data.structure).toJson());
+    }
+    final now = nowIso();
+    await db.execute('''
+      INSERT INTO team_templates (id, team_id, name, kind, data, created_by, created_at, updated_at)
+      VALUES (uuid(), ?, ?, ?, ?, ?, ?, ?)
+    ''', [card['team_id'], name.trim(), data.kind, json, userId, now, now]);
+  }
+
+  Future<void> rename(String id, String name) =>
+      db.execute('UPDATE team_templates SET name = ?, updated_at = ? WHERE id = ?', [name.trim(), nowIso(), id]);
+
+  Future<void> delete(String id) => db.execute('DELETE FROM team_templates WHERE id = ?', [id]);
+}
+
+final templateRepo = TemplateRepository();
+
+// ---------------------------------------------------------------------------
+// Data ekspor PDF (LPJ/SKPI, proposal bantuan dana)
+// ---------------------------------------------------------------------------
+
+class ReportRepository {
+  /// Semua data lomba yang dibutuhkan laporan, dibaca dari HP (jalan offline).
+  Future<Map<String, dynamic>> gather(String cardId) async {
+    Rows all(Iterable<Map<String, dynamic>> r) => r.map((x) => Map<String, dynamic>.of(x)).toList();
+    final card = Map<String, dynamic>.of(await db.get('''
+      SELECT c.*, t.name AS team_name, t.logo_data AS team_logo
+      FROM cards c LEFT JOIN teams t ON t.id = c.team_id WHERE c.id = ?
+    ''', [cardId]));
+    final members = all(await db.getAll('''
+      SELECT m.user_id AS id, p.display_name, m.role,
+             EXISTS (SELECT 1 FROM card_participants cp WHERE cp.card_id = ?1 AND cp.user_id = m.user_id) AS ikut
+      FROM team_members m LEFT JOIN profiles p ON p.id = m.user_id
+      WHERE m.team_id = ?2 AND m.status = 'aktif'
+      ORDER BY m.role = 'ketua' DESC, p.display_name COLLATE NOCASE
+    ''', [cardId, card['team_id']]));
+    final access = all(await db.getAll('''
+      SELECT a.user_id AS id, a.role, p.display_name FROM card_access a
+      LEFT JOIN profiles p ON p.id = a.user_id WHERE a.card_id = ? ORDER BY p.display_name COLLATE NOCASE
+    ''', [cardId]));
+    // Peserta lomba = yang ditandai ikut; tanpa tanda, seluruh anggota aktif.
+    final ikut = members.where((m) => asIntValue(m['ikut']) == 1).toList();
+    final team = [
+      ...(ikut.isEmpty ? members : ikut).map((m) => {...m, 'peran': m['role'] == 'ketua' ? 'Ketua tim' : 'Anggota'}),
+      ...access.where((a) => a['role'] == 'tamu').map((a) => {...a, 'peran': 'Anggota (luar tim)'}),
+    ];
+    return {
+      'card': card,
+      'team': team,
+      'advisors': access.where((a) => a['role'] == 'pembimbing').toList(),
+      'stages': all(await db.getAll(
+          'SELECT title, starts_at, due_at, outcome FROM card_stages WHERE card_id = ? ORDER BY position, due_at', [cardId])),
+      'categories': all(await db.getAll('''
+        SELECT c.name, COUNT(t.id) AS total, SUM(CASE WHEN t.done_at IS NOT NULL THEN 1 ELSE 0 END) AS done
+        FROM task_categories c LEFT JOIN tasks t ON t.category_id = c.id AND t.deleted_at IS NULL
+        WHERE c.card_id = ? GROUP BY c.id ORDER BY c.position
+      ''', [cardId])),
+      'requirements': all(await db.getAll(
+          'SELECT title, done_at FROM tasks WHERE card_id = ? AND requires_attachment = 1 AND deleted_at IS NULL ORDER BY created_at',
+          [cardId])),
+      'decisions': all(await db.getAll('''
+        SELECT n.body, n.created_at, p.display_name AS author FROM notes n LEFT JOIN profiles p ON p.id = n.author_id
+        WHERE n.card_id = ? AND n.kind = 'keputusan' AND n.deleted_at IS NULL ORDER BY n.created_at
+      ''', [cardId])),
+      'files': all(await db.getAll(
+          'SELECT title, kind, url, mime_type FROM files WHERE card_id = ? AND deleted_at IS NULL ORDER BY created_at', [cardId])),
+    };
+  }
+}
+
+final reportRepo = ReportRepository();

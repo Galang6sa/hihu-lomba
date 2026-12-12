@@ -4,6 +4,7 @@ import 'package:flutter/material.dart';
 
 import '../data/repositories.dart';
 import '../domain/labels.dart';
+import 'calendar_picker.dart';
 import 'card_screen.dart';
 import 'flows.dart';
 import 'kit.dart';
@@ -42,6 +43,12 @@ class _TimelineScreenState extends State<TimelineScreen> {
                 child: Row(children: [
                   CircleIconButton(icon: Icons.arrow_back_rounded, tooltip: 'Kembali', onPressed: () => Navigator.maybePop(context)),
                   const Spacer(),
+                  CircleIconButton(
+                    icon: Icons.event_available_rounded,
+                    tooltip: 'Tambah ke kalender HP',
+                    onPressed: () => addToPhoneCalendarFlow(context, cardId: widget.cardId),
+                  ),
+                  const SizedBox(width: 8),
                   Container(
                     padding: const EdgeInsets.all(4),
                     decoration: BoxDecoration(color: hc.card, borderRadius: BorderRadius.circular(99)),
@@ -61,7 +68,7 @@ class _TimelineScreenState extends State<TimelineScreen> {
                 child: Text(
                   widget.cardId == null
                       ? 'Tahap lomba yang berjalan dan tugasku. Ketuk untuk membuka lombanya.'
-                      : 'Tahap (berlian) dan tugas bertanggal. Atur tanggal mulai tugas supaya batangnya akurat.',
+                      : 'Tahap dan tugas bertanggal. Tahap berperiode tampil sebagai batang; ketuk untuk mengatur tanggal.',
                   style: context.tt.bodyMedium?.copyWith(color: hc.ink3),
                 ),
               ),
@@ -458,7 +465,7 @@ class _GanttPainter extends CustomPainter {
             textDirection: TextDirection.ltr,
             maxLines: 1,
             ellipsis: '…',
-          )..layout(maxWidth: math.max(0, right - left - 16));
+          )..layout(maxWidth: math.max(0.0, right - left - 16));
           if (right - left > 40) title.paint(canvas, Offset(left + 8, cy - title.height / 2));
           _text(canvas, '${formatShort(item.start)} – ${formatShort(item.end)}', Offset(right + 6, cy - 8),
               labelStyle.copyWith(color: hc.ink2), center: false);

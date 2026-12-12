@@ -197,11 +197,11 @@ class _FolderScreenState extends State<FolderScreen> {
     super.dispose();
   }
 
-  List<SelectAction<Map<String, dynamic>>> _fileActions() {
+  List<BulkAction<Map<String, dynamic>>> _fileActions() {
     String what(List<Map<String, dynamic>> items) => items.length == 1 ? '"${items.first['title']}"' : '${items.length} berkas';
     return [
       if (!readOnly)
-        SelectAction(
+        BulkAction(
           label: 'Pindahkan ke folder',
           icon: Icons.drive_file_move_rounded,
           tone: Tone.blue,
@@ -215,7 +215,7 @@ class _FolderScreenState extends State<FolderScreen> {
             }, success: '${what(items)} dipindahkan');
           },
         ),
-      SelectAction(
+      BulkAction(
         label: 'Simpan offline',
         icon: Icons.download_for_offline_rounded,
         tone: Tone.lime,
@@ -229,7 +229,7 @@ class _FolderScreenState extends State<FolderScreen> {
         },
       ),
       if (!readOnly)
-        SelectAction(
+        BulkAction(
           label: 'Hapus',
           icon: Icons.delete_outline_rounded,
           danger: true,
@@ -248,7 +248,7 @@ class _FolderScreenState extends State<FolderScreen> {
             }, success: '${what(items)} dihapus');
           },
         ),
-      SelectAction(
+      BulkAction(
         label: 'Hapus salinan offline',
         icon: Icons.cloud_off_rounded,
         when: (items) => items.every((f) => f['local_path'] != null),
@@ -258,7 +258,7 @@ class _FolderScreenState extends State<FolderScreen> {
           }
         }, success: 'Salinan offline dihapus'),
       ),
-      SelectAction(
+      BulkAction(
         label: 'Buka',
         icon: Icons.open_in_new_rounded,
         single: true,
@@ -367,7 +367,7 @@ class _FolderScreenState extends State<FolderScreen> {
                     padding: const EdgeInsets.all(6),
                     child: Column(children: [
                       for (final f in files)
-                        Selectable<Map<String, dynamic>>(
+                        BulkItem<Map<String, dynamic>>(
                           controller: _selection,
                           id: f['id'] as String,
                           item: f,

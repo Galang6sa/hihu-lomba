@@ -217,7 +217,7 @@ Semua fitur MVP akhir sudah dibangun kecuali panduan penghemat baterai. Pilihan 
 | Hapus lomba | Ketua memindahkan ke tempat sampah; pulihkan atau hapus permanen; pg_cron menghapus otomatis setelah 30 hari | Salah hapus bisa diperbaiki; anggota biasa cukup mengarsipkan |
 | Minta review | Per tugas. "Sudah direview" = ada masukan pembimbing setelah permintaan, jadi pembimbing tidak perlu hak menulis tugas | RLS pembimbing tetap sempit (hanya menambah komentar/masukan) |
 | Berkas offline | Simpan per berkas atas pilihan pengguna, dibersihkan saat lomba diarsipkan, dihapus, atau berkasnya dihapus; total ukurannya tampil di Akun | Batas angka ditentukan setelah melihat pemakaian |
-| Kalender dan alarm | Diserahkan ke app bawaan lewat intent; alarm hanya untuk deadline dalam 24 jam | Tanpa izin kalender atau alarm tepat waktu |
+| Kalender dan alarm | Diserahkan ke app bawaan lewat intent; alarm hanya untuk deadline dalam 24 jam (12 Des: tambah banyak sekaligus memakai izin kalender) | Tanpa izin alarm tepat waktu |
 | Sinkron PowerSync | Client Auth wajib menerima audience `authenticated` | Tanpa itu sinkron ditolak (`PSYNC_S2105`) jika koneksi database lewat pooler |
 
 ## Keputusan gelombang 12 Des 2026
@@ -251,6 +251,18 @@ Rekomendasi lomba lintas tim tidak ikut, karena bertentangan dengan posisi "alat
 | Ikon app | Empat pilihan (Semi, Heksa, Koko, Trio) lewat activity-alias Android. Setelah update ini, ikon di layar utama mungkin perlu dipasang ulang sekali dari laci app | Tanpa plugin tambahan; risiko sekali di update pertama |
 | Tombol + | Tiga ubin besar (lomba baru paling menonjol) + jalan pintas "Lomba dari guidebook (AI)" dan "Jadwal" | Pilihan utama tetap tiga (Hick's Law), jalan pintas untuk alur yang sering dipakai |
 | Login | Latar kotak-kotak dihapus | Permintaan pengguna; layar lebih bersih |
+
+## Gelombang 12 Des 2026 (pagi)
+
+| Hal | Keputusan | Alasan |
+| --- | --- | --- |
+| Geser tugas | Kanan = selesai (persyaratan: lampirkan), kiri = tunda: tenggat lewat/hari ini/kosong pindah ke besok, tenggat masa depan mundur 1 hari. Selalu bisa dibatalkan | Aksi harian paling sering, satu gerakan |
+| Cek kesiapan H-3 | Persyaratan tanpa berkas: pengingat lokal 3 hari sebelum deadline efektif (tenggat tugas, deadline tahapnya, atau tahap terdekat) di HP PJ; yang belum ada PJ ke ketua. Kartu "Cek kesiapan" di lomba + tombol ingatkan lewat WA | Tanpa server dan biaya, sejalan dengan pengingat deadline; WA untuk mendorong orang lain |
+| Awal periode | Pengingat "Mulai hari ini" pada hari mulai tahap berperiode | Memanfaatkan tanggal mulai tahap |
+| Beban kerja | Tugas aktif, lewat tenggat, dan tenggat minggu ini per anggota di halaman tim; jumlah tugas aktif tampil saat memilih PJ | Pembagian tugas lebih adil tanpa layar baru |
+| Template tim | Tabel `team_templates` (tersinkron), isinya struktur lomba tanpa tanggal, orang, catatan, dan berkas. Semua anggota bisa membuat; hapus oleh pembuat atau ketua. Dipakai di langkah pertama lomba baru | Lomba tahunan tidak perlu disusun ulang |
+| Ekspor PDF | Dibuat di HP dengan paket `pdf` (Dart murni, jalan offline): laporan LPJ/SKPI dan proposal bantuan dana. RAB dan isian (tingkat, kampus, kota, tujuan, NIM) disimpan di lomba | Tanpa server; isian tidak diketik ulang |
+| Kalender HP | Menulis langsung lewat CalendarContract (kode Kotlin sendiri); izin kalender diminta saat tombol ditekan. Acara yang sama diperbarui, tidak dobel | Mengubah keputusan lama "tanpa izin kalender", karena menambah banyak jadwal sekaligus tidak bisa lewat intent satu per satu |
 
 ## Risiko utama
 

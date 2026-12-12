@@ -336,6 +336,10 @@ class _NewLombaStepperState extends State<NewLombaStepper> {
   final Map<String, String> _assign = {};
   bool _busy = false;
 
+  /// Template tim yang dipakai (null = template bawaan jenis lomba).
+  String? _templateId;
+  TeamTemplateData? _template;
+
   @override
   void initState() {
     super.initState();
@@ -355,10 +359,54 @@ class _NewLombaStepperState extends State<NewLombaStepper> {
   void _setKind(String kind) {
     setState(() {
       _kind = kind;
+      _templateId = null;
+      _template = null;
       if (_imported == null || _imported!.stages.isEmpty) {
         _stages = templateFor(kind).stages.map((s) => ImportedStage(s, null)).toList();
       }
     });
+  }
+
+  void _useTemplate(Map<String, dynamic> row) {
+    final data = TemplateRepository.parse(row);
+    if (data == null) {
+      showMessage(context, 'Template ini rusak. Hapus lalu simpan ulang dari lombanya.');
+      return;
+    }
+    setState(() {
+      _templateId = row['id'] as String;
+      _template = data;
+      _kind = data.kind;
+      if (_imported == null || _imported!.stages.isEmpty) {
+        _stages = data.structure.stages.map((s) => ImportedStage(s, null)).toList();
+      }
+      if (_organizer.text.trim().isEmpty) _organizer.text = data.fields['organizer'] ?? '';
+      if (_link.text.trim().isEmpty) _link.text = data.fields['guidebook_url'] ?? '';
+    });
+  }
+
+  Future<void> _templateOptions(Map<String, dynamic> row) async {
+    final id = row['id'] as String;
+    final choice = await showOptionsSheet<String>(
+      context,
+      title: row['name'] as String? ?? 'Template',
+      options: const [
+        SheetOption('rename', 'Ganti nama', Icons.edit_rounded),
+        SheetOption('delete', 'Hapus template', Icons.delete_outline_rounded, danger: true),
+      ],
+    );
+    if (choice == null || !mounted) return;
+    if (choice == 'rename') {
+      final name = await askText(context, title: 'Nama template', initial: row['name'] as String?, confirm: 'Simpan');
+      if (name != null && mounted) await runAction(context, () => templateRepo.rename(id, name));
+    } else {
+      final ok = await confirmDialog(context,
+          title: 'Hapus template "${row['name']}"?', message: 'Lomba yang sudah dibuat dari template ini tidak berubah.', confirm: 'Hapus');
+      if (!ok || !mounted) return;
+      if (await runAction(context, () => templateRepo.delete(id), success: 'Template dihapus') && _templateId == id && mounted) {
+        _setKind(_kind);
+      }
+    }
   }
 
   Future<void> _importGuidebook() async {
@@ -387,7 +435,7 @@ class _NewLombaStepperState extends State<NewLombaStepper> {
     setState(() => _busy = true);
     String? cardId;
     final ok = await runAction(context, () async {
-      final id = await cardRepo.createCard(teamId: teamId, title: _title.text.trim(), kind: _kind);
+      final id = await cardRepo.createCard(teamId: teamId, title: _title.text.trim(), kind: _kind, custom: _template);
       cardId = id;
       await lombaExtras.setupNewLomba(
         cardId: id,
@@ -473,8 +521,37 @@ class _NewLombaStepperState extends State<NewLombaStepper> {
               ),
           ]),
         ],
+        Live<Rows>(
+          stream: templateRepo.watchMine,
+          builder: (context, templates) {
+            if (templates.isEmpty) return const SizedBox.shrink();
+            return Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+              const SizedBox(height: 20),
+              Text('Template tim', style: context.tt.titleSmall),
+              Text('Tahan lama untuk ganti nama atau hapus.', style: context.tt.bodySmall?.copyWith(color: context.hc.ink3)),
+              const SizedBox(height: 8),
+              for (final t in templates)
+                Padding(
+                  padding: const EdgeInsets.only(bottom: 8),
+                  child: GestureDetector(
+                    onLongPress: () => _templateOptions(t),
+                    child: _ChoiceCard(
+                      title: t['name'] as String? ?? 'Template',
+                      subtitle: [
+                        if (widget.teams.length > 1) t['team_name'] as String? ?? '',
+                        (TemplateRepository.parse(t)?.structure.stages ?? const <String>[]).join(' → '),
+                      ].where((x) => x.isNotEmpty).join(' · '),
+                      visual: kindVisual(t['kind'] as String?),
+                      selected: _templateId == t['id'],
+                      onTap: () => _useTemplate(t),
+                    ),
+                  ),
+                ),
+            ]);
+          },
+        ),
         const SizedBox(height: 20),
-        Text('Jenis lomba', style: context.tt.titleSmall),
+        Text(_templateId == null ? 'Jenis lomba' : 'Atau pakai template bawaan', style: context.tt.titleSmall),
         const SizedBox(height: 8),
         for (final e in cardKindLabels.entries)
           Padding(
@@ -483,7 +560,7 @@ class _NewLombaStepperState extends State<NewLombaStepper> {
               title: e.value,
               subtitle: templateFor(e.key).stages.join(' → '),
               visual: kindVisual(e.key),
-              selected: _kind == e.key,
+              selected: _templateId == null && _kind == e.key,
               onTap: () => _setKind(e.key),
             ),
           ),
@@ -619,7 +696,7 @@ class _NewLombaStepperState extends State<NewLombaStepper> {
   Widget _assignStep(BuildContext context) {
     final teamId = _teamId;
     final categories = [
-      ...templateFor(_kind).categories,
+      ...(_template?.structure ?? templateFor(_kind)).categories,
       if (_imported != null && _imported!.deliverables.isNotEmpty) 'Berkas wajib',
     ];
     return _StepFrame(
@@ -683,7 +760,7 @@ class _NewLombaStepperState extends State<NewLombaStepper> {
 
   Widget _reviewStep(BuildContext context) {
     final hc = context.hc;
-    final template = templateFor(_kind);
+    final template = _template?.structure ?? templateFor(_kind);
     final team = widget.teams.where((t) => t['id'] == _teamId).toList();
     final dated = _stages.where((s) => s.due != null).length;
     final imported = _imported;

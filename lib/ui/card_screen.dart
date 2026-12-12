@@ -7,10 +7,13 @@ import '../data/repositories.dart';
 import '../domain/guidebook_import.dart';
 import '../domain/labels.dart';
 import '../domain/progress.dart';
+import '../domain/schedule.dart';
 import '../domain/templates.dart';
 import '../domain/text_clean.dart';
 import '../services/device_actions.dart';
 import '../services/links.dart';
+import 'calendar_picker.dart';
+import 'export_pdf.dart';
 import 'flows.dart';
 import 'import_ai.dart';
 import 'kit.dart';
@@ -128,6 +131,11 @@ class _CardView extends StatelessWidget {
         const SheetOption('summary', 'Bagikan ringkasan ke WA', Icons.send_rounded,
             subtitle: 'Tahap, progres, dan tugas yang belum beres', tone: Tone.lime),
         const SheetOption('timeline', 'Jadwal (Gantt dan kalender)', Icons.view_timeline_rounded, tone: Tone.blue),
+        const SheetOption('calendar', 'Tambah ke kalender HP', Icons.event_available_rounded,
+            subtitle: 'Pilih tahap dan tugas, atau semuanya', tone: Tone.blue),
+        if (role != null)
+          const SheetOption('pdf', 'Ekspor PDF', Icons.picture_as_pdf_rounded,
+              subtitle: 'Laporan LPJ/SKPI atau proposal bantuan dana', tone: Tone.coral),
         const SheetOption('recap', 'Putar recap', Icons.auto_awesome_rounded, subtitle: 'Animasi perjalanan lomba ini', tone: Tone.lavender),
         if (guidebook != null && guidebook.isNotEmpty)
           const SheetOption('guidebook', 'Buka guidebook', Icons.open_in_new_rounded, tone: Tone.blue),
@@ -144,6 +152,9 @@ class _CardView extends StatelessWidget {
           const SheetOption('rename', 'Ganti nama lomba', Icons.edit_rounded, tone: Tone.blue),
         if (_canWrite) const SheetOption('logo', 'Logo lomba', Icons.image_rounded),
         if (_isMember) const SheetOption('duplicate', 'Duplikat lomba', Icons.copy_all_rounded, subtitle: 'Untuk lomba yang diikuti lagi'),
+        if (_isMember)
+          const SheetOption('template', 'Simpan sebagai template tim', Icons.bookmark_add_rounded,
+              subtitle: 'Struktur lomba ini bisa dipakai saat membuat lomba baru'),
         if (_isMember || role == 'tamu')
           SheetOption(
             'archive',
@@ -174,6 +185,24 @@ class _CardView extends StatelessWidget {
       case 'duplicate':
         final id = await duplicateLombaFlow(context, cardId: _cardId, title: card['title'] as String? ?? 'Lomba');
         if (id != null && context.mounted) await openCard(context, id);
+      case 'template':
+        final suggested = (card['title'] as String? ?? 'Template').replaceAll(RegExp(r'\s*\b(19|20)\d{2}\b'), '').trim();
+        final name = await askText(
+          context,
+          title: 'Nama template',
+          message: 'Tahapan, kategori, tugas, persyaratan, folder, dan tabel kriteria ikut tersimpan. '
+              'Tanggal, orang, catatan, dan berkas tidak.',
+          initial: suggested.isEmpty ? card['title'] as String? : suggested,
+          confirm: 'Simpan template',
+        );
+        if (name != null && context.mounted) {
+          await runAction(context, () => templateRepo.saveFromCard(_cardId, name),
+              success: 'Template "$name" tersimpan. Pakai lewat + > Lomba baru.');
+        }
+      case 'calendar':
+        await addToPhoneCalendarFlow(context, cardId: _cardId);
+      case 'pdf':
+        await openExportPdf(context, cardId: _cardId, canSave: _canWrite);
       case 'guidebook':
         await _openUrl(context, guidebook!);
       case 'invite_pembimbing':
@@ -576,6 +605,12 @@ class _SummaryTab extends StatelessWidget {
                 Appear(
                   index: 0,
                   child: _ProgressHero(card: card, progress: progress, tasks: tasks, readOnly: readOnly),
+                ),
+                _ReadinessCard(
+                  cardId: _cardId,
+                  teamId: card['team_id'] as String,
+                  lomba: card['title'] as String? ?? 'Lomba',
+                  readOnly: readOnly,
                 ),
                 if (status == 'selesai') ...[
                   const SizedBox(height: 12),
@@ -1358,7 +1393,7 @@ class _TasksTabState extends State<_TasksTab> {
   }
 
   /// Aksi untuk tugas terpilih (tahan lama sebuah tugas).
-  List<SelectAction<Map<String, dynamic>>> _bulkActions(Rows categories, Rows members) {
+  List<BulkAction<Map<String, dynamic>>> _bulkActions(Rows categories, Rows members) {
     Future<bool> each(List<Map<String, dynamic>> items, Future<void> Function(String id) action, {String? success}) =>
         runAction(context, () async {
           for (final t in items) {
@@ -1367,7 +1402,7 @@ class _TasksTabState extends State<_TasksTab> {
         }, success: success);
     String what(List<Map<String, dynamic>> items) => items.length == 1 ? '"${items.first['title']}"' : '${items.length} tugas';
     return [
-      SelectAction(
+      BulkAction(
         label: 'Tandai selesai',
         icon: Icons.check_circle_rounded,
         tone: Tone.lime,
@@ -1385,13 +1420,13 @@ class _TasksTabState extends State<_TasksTab> {
           return ok;
         },
       ),
-      SelectAction(
+      BulkAction(
         label: 'Tandai belum selesai',
         icon: Icons.radio_button_unchecked_rounded,
         when: (items) => items.every((t) => t['done_at'] != null),
         run: (context, items) => each(items, (id) => taskRepo.setDone(id, false)),
       ),
-      SelectAction(
+      BulkAction(
         label: 'Hapus',
         icon: Icons.delete_outline_rounded,
         danger: true,
@@ -1407,7 +1442,7 @@ class _TasksTabState extends State<_TasksTab> {
           return ok;
         },
       ),
-      SelectAction(
+      BulkAction(
         label: 'Atur penanggung jawab',
         icon: Icons.person_rounded,
         tone: Tone.blue,
@@ -1417,7 +1452,8 @@ class _TasksTabState extends State<_TasksTab> {
             title: 'Siapa yang pegang ${what(items)}?',
             options: [
               for (final m in members)
-                SheetOption(m['user_id'] as String, _personLabel(m), Icons.person_rounded, tone: toneFor(m['display_name'] as String?)),
+                SheetOption(m['user_id'] as String, _personLabel(m), Icons.person_rounded,
+                    subtitle: _loadLabel(m), tone: toneFor(m['display_name'] as String?)),
               const SheetOption('', 'Belum ada penanggung jawab', Icons.person_off_rounded),
             ],
           );
@@ -1425,7 +1461,7 @@ class _TasksTabState extends State<_TasksTab> {
           return each(items, (id) => taskRepo.assign(id, picked.isEmpty ? null : picked));
         },
       ),
-      SelectAction(
+      BulkAction(
         label: 'Atur tenggat',
         icon: Icons.schedule_rounded,
         tone: Tone.lime,
@@ -1436,7 +1472,7 @@ class _TasksTabState extends State<_TasksTab> {
         },
       ),
       if (categories.isNotEmpty)
-        SelectAction(
+        BulkAction(
           label: 'Pindah kategori',
           icon: Icons.folder_rounded,
           run: (context, items) async {
@@ -1452,7 +1488,7 @@ class _TasksTabState extends State<_TasksTab> {
             return each(items, (id) => taskRepo.setCategory(id, picked.isEmpty ? null : picked));
           },
         ),
-      SelectAction(
+      BulkAction(
         label: 'Ganti judul',
         icon: Icons.edit_rounded,
         single: true,
@@ -1556,6 +1592,7 @@ class _TasksTabState extends State<_TasksTab> {
                 m['user_id'] as String,
                 _personLabel(m),
                 Icons.person_rounded,
+                subtitle: _loadLabel(m),
                 tone: toneFor(m['display_name'] as String?),
               ),
             const SheetOption('', 'Belum ada penanggung jawab', Icons.person_off_rounded),
@@ -1691,7 +1728,10 @@ class _TasksTabState extends State<_TasksTab> {
                     ]),
                     Padding(
                       padding: const EdgeInsets.symmetric(horizontal: hPage),
-                      child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: sections),
+                      child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+                        if (!widget.readOnly && tasks.isNotEmpty) ...[const SizedBox(height: 12), const SwipeTip()],
+                        ...sections,
+                      ]),
                     ),
                   ],
                 ),
@@ -1802,13 +1842,30 @@ class _TasksTabState extends State<_TasksTab> {
     final needs = asInt(t['requires_attachment']) == 1;
     final due = parseTime(t['due_at']);
     final assignee = t['assignee_name'] as String?;
-    return Selectable<Map<String, dynamic>>(
+    return BulkItem<Map<String, dynamic>>(
       controller: _selection,
       id: t['id'] as String,
       item: t,
       enabled: !widget.readOnly,
       row: true,
       radius: 18,
+      child: SwipeTask(
+      id: t['id'] as String,
+      onRight: widget.readOnly
+          ? null
+          : (needs && !done
+              ? () => attachFlow(
+                    context,
+                    cardId: widget.cardId,
+                    teamId: widget.teamId,
+                    taskId: t['id'] as String,
+                    title: t['title'] as String? ?? '',
+                  )
+              : () => _toggle(t, !done, openInCard)),
+      rightLabel: needs && !done ? 'Lampirkan' : (done ? 'Belum selesai' : 'Selesai'),
+      rightIcon: needs && !done ? Icons.attach_file_rounded : (done ? Icons.undo_rounded : Icons.check_rounded),
+      onLeft: widget.readOnly || done ? null : () => _postpone(t),
+      leftLabel: postponeLabel(due),
       child: TaskRow(
       title: t['title'] as String? ?? '',
       done: done,
@@ -1842,7 +1899,20 @@ class _TasksTabState extends State<_TasksTab> {
         if (t['review_requested_at'] != null) const Tag('Minta review', tone: Tone.lavender, icon: Icons.rate_review_rounded),
       ],
       ),
+      ),
     );
+  }
+
+  /// Geser kiri: tunda ke besok (atau +1 hari), bisa dibatalkan.
+  Future<void> _postpone(Map<String, dynamic> t) async {
+    final id = t['id'] as String;
+    final old = parseTime(t['due_at']);
+    final next = postponeDue(old);
+    final ok = await runAction(context, () => taskRepo.setDue(id, next));
+    if (ok && mounted) {
+      showMessage(context, 'Ditunda ke ${formatDate(next, withTime: next.hour != 23)}',
+          actionLabel: 'Batal', onAction: () => taskRepo.setDue(id, old));
+    }
   }
 }
 
@@ -1995,6 +2065,7 @@ class _NewTaskSheetState extends State<_NewTaskSheet> {
           for (final m in widget.members)
             ChoicePill(
               label: m['user_id'] == currentUserId ? 'Aku' : _personLabel(m),
+              count: asInt(m['open_tasks']),
               selected: _assigneeId == m['user_id'],
               onTap: () => setState(() => _assigneeId = m['user_id'] as String),
             ),
@@ -2037,6 +2108,12 @@ class _NewTaskSheetState extends State<_NewTaskSheet> {
       ],
     );
   }
+}
+
+/// Beban kerja untuk pemilih penanggung jawab: "3 tugas aktif".
+String _loadLabel(Map<String, dynamic> person) {
+  final n = asInt(person['open_tasks']);
+  return n == 0 ? 'Belum pegang tugas aktif' : '$n tugas aktif';
 }
 
 String _personLabel(Map<String, dynamic> person) {
@@ -2350,6 +2427,90 @@ class _NoteBubble extends StatelessWidget {
           ),
         ]),
       ),
+    );
+  }
+}
+
+/// Cek kesiapan: persyaratan tanpa berkas yang deadline-nya tinggal 3 hari
+/// atau kurang. Tampil hanya jika ada.
+class _ReadinessCard extends StatelessWidget {
+  const _ReadinessCard({required this.cardId, required this.teamId, required this.lomba, required this.readOnly});
+
+  final String cardId;
+  final String teamId;
+  final String lomba;
+  final bool readOnly;
+
+  @override
+  Widget build(BuildContext context) {
+    return Live<List<ReadinessItem>>(
+      stream: () => readinessRepo.watchCard(cardId),
+      builder: (context, items) {
+        final soon = items.where((i) => i.deadline != null && daysUntil(i.deadline!) <= 3).toList();
+        if (soon.isEmpty) return const SizedBox.shrink();
+        final hc = context.hc;
+        final tone = hc.tone(Tone.coral);
+        final d = daysUntil(soon.first.deadline!);
+        final rel = d < 0 ? 'deadline sudah lewat' : (d == 0 ? 'deadline hari ini' : 'deadline $d hari lagi');
+        return Padding(
+          padding: const EdgeInsets.only(top: 12),
+          child: FlatCard(
+            color: tone.soft,
+            padding: const EdgeInsets.fromLTRB(14, 14, 14, 10),
+            child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+              Row(children: [
+                const IconTile(Icons.fact_check_rounded, tone: Tone.coral, size: 40, strong: true),
+                const SizedBox(width: 12),
+                Expanded(
+                  child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                    Text('Cek kesiapan', style: context.tt.titleMedium?.copyWith(color: tone.ink)),
+                    Text('${soon.length} persyaratan belum ada berkas · $rel',
+                        style: context.tt.bodySmall?.copyWith(color: tone.ink)),
+                  ]),
+                ),
+              ]),
+              const SizedBox(height: 8),
+              for (final i in soon.take(5))
+                Padding(
+                  padding: const EdgeInsets.symmetric(vertical: 2),
+                  child: Row(children: [
+                    Expanded(
+                      child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                        Text(i.title, maxLines: 1, overflow: TextOverflow.ellipsis, style: context.tt.titleSmall),
+                        Text(
+                          '${i.assigneeId == currentUserId ? 'Kamu' : (i.assigneeName ?? 'Belum ada PJ')}'
+                          '${i.deadline == null ? '' : ' · ${formatDate(i.deadline)}'}',
+                          style: context.tt.bodySmall?.copyWith(color: hc.ink2),
+                        ),
+                      ]),
+                    ),
+                    if (!readOnly)
+                      TextButton.icon(
+                        onPressed: () => attachFlow(context, cardId: cardId, teamId: teamId, taskId: i.taskId, title: i.title),
+                        icon: const Icon(Icons.attach_file_rounded, size: 18),
+                        label: const Text('Lampirkan'),
+                      ),
+                  ]),
+                ),
+              if (soon.length > 5)
+                Text('+${soon.length - 5} lainnya di tab Tugas', style: context.tt.bodySmall?.copyWith(color: hc.ink2)),
+              const SizedBox(height: 6),
+              Align(
+                alignment: Alignment.centerLeft,
+                child: PillButton(
+                  label: 'Ingatkan lewat WA',
+                  icon: Icons.send_rounded,
+                  kind: PillKind.soft,
+                  onPressed: () async {
+                    final ok = await shareToWhatsApp(readinessMessage(lomba, soon));
+                    if (!ok && context.mounted) showMessage(context, 'WhatsApp tidak bisa dibuka');
+                  },
+                ),
+              ),
+            ]),
+          ),
+        );
+      },
     );
   }
 }

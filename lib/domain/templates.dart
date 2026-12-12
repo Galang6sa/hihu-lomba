@@ -19,13 +19,72 @@ class TemplateTask {
 }
 
 class CardTemplate {
-  const CardTemplate({required this.categories, required this.stages, required this.tasks});
+  const CardTemplate({required this.categories, required this.stages, required this.tasks, this.folders = const []});
 
   final List<String> categories;
 
   /// Tahapan tanpa tanggal; tanggal diisi dari guidebook lomba yang diikuti.
   final List<String> stages;
   final List<TemplateTask> tasks;
+
+  /// Folder berkas sebagai jalur ("Data primer/Kuesioner"). Kosong = folder awal bawaan.
+  final List<String> folders;
+}
+
+/// Template milik tim: struktur lomba yang disimpan dari lomba yang sudah
+/// pernah dibuat, tanpa tanggal, orang, catatan, dan berkas.
+class TeamTemplateData {
+  const TeamTemplateData({required this.kind, required this.structure, this.fields = const {}});
+
+  final String kind;
+  final CardTemplate structure;
+
+  /// Isian lomba yang ikut disalin: penyelenggara, link guidebook, tabel kriteria/hadiah.
+  final Map<String, String> fields;
+
+  static const copiedFields = ['organizer', 'guidebook_url', 'criteria', 'criteria_table', 'prizes_table'];
+
+  Map<String, Object?> toJson() => {
+        'versi': 1,
+        'jenis': kind,
+        'kategori': structure.categories,
+        'tahapan': structure.stages,
+        'tugas': [
+          for (final t in structure.tasks) {'judul': t.title, 'kategori': t.category, if (t.attachment) 'lampiran': true},
+        ],
+        'folder': structure.folders,
+        'isian': fields,
+      };
+
+  /// Null jika [json] rusak.
+  static TeamTemplateData? fromJson(Object? json) {
+    if (json is! Map) return null;
+    List<String> strings(Object? v) => v is List ? v.whereType<String>().where((s) => s.trim().isNotEmpty).toList() : const [];
+    final tasks = <TemplateTask>[];
+    final rawTasks = json['tugas'];
+    if (rawTasks is List) {
+      for (final t in rawTasks) {
+        if (t is! Map || t['judul'] is! String) continue;
+        tasks.add(TemplateTask(t['judul'] as String, t['kategori'] is String ? t['kategori'] as String : adminCategory,
+            attachment: t['lampiran'] == true));
+      }
+    }
+    final rawFields = json['isian'];
+    return TeamTemplateData(
+      kind: cardKindLabels.containsKey(json['jenis']) ? json['jenis'] as String : 'lainnya',
+      structure: CardTemplate(
+        categories: strings(json['kategori']),
+        stages: strings(json['tahapan']),
+        tasks: tasks,
+        folders: strings(json['folder']),
+      ),
+      fields: {
+        if (rawFields is Map)
+          for (final e in rawFields.entries)
+            if (e.key is String && e.value is String && copiedFields.contains(e.key)) e.key as String: e.value as String,
+      },
+    );
+  }
 }
 
 const cardKindLabels = <String, String>{

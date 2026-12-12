@@ -451,6 +451,41 @@ select tes.expect_error('select public.purge_deleted_cards()', '42501',
   'pembersihan tempat sampah tidak bisa dipanggil dari app');
 
 -- ------------------------------------------------------------------
+-- Template tim dan data laporan
+-- ------------------------------------------------------------------
+select set_config('request.jwt.claim.sub', :'userB', false) as _ \gset
+set role authenticated;
+insert into public.team_templates (id, team_id, name, kind, data) values
+  ('7e000000-0000-4000-8000-000000000001', :'team', 'LKTI tahunan', 'karya_tulis', '{"tahapan":[]}');
+select tes.check((select created_by = :'userB' from public.team_templates where id = '7e000000-0000-4000-8000-000000000001'),
+  'pembuat template tercatat otomatis');
+update public.cards set budget_table = '[{"item":"Tiket","jumlah":3,"harga":150000}]', report_meta = '{"tingkat":"nasional"}'
+  where id = :'card1';
+select tes.check((select budget_table is not null from public.cards where id = :'card1'), 'anggota bisa mengisi RAB lomba');
+reset role;
+
+select set_config('request.jwt.claim.sub', :'userD', false) as _ \gset
+set role authenticated;
+select tes.check((select count(*) from public.team_templates where team_id = :'team') = 0, 'orang luar tim tidak melihat template tim');
+select tes.expect_error(format('insert into public.team_templates (team_id, name, data) values (%L, %L, %L)', :'team', 'Curang', '{}'),
+  '42501', 'orang luar tidak bisa membuat template tim');
+reset role;
+
+select set_config('request.jwt.claim.sub', :'userC', false) as _ \gset
+set role authenticated;
+delete from public.team_templates where id = '7e000000-0000-4000-8000-000000000001';
+reset role;
+select tes.check((select count(*) from public.team_templates where id = '7e000000-0000-4000-8000-000000000001') = 1,
+  'pembimbing tidak bisa menghapus template tim');
+
+select set_config('request.jwt.claim.sub', :'userE', false) as _ \gset
+set role authenticated;
+delete from public.team_templates where id = '7e000000-0000-4000-8000-000000000001';
+reset role;
+select tes.check((select count(*) from public.team_templates where id = '7e000000-0000-4000-8000-000000000001') = 0,
+  'ketua bisa menghapus template');
+
+-- ------------------------------------------------------------------
 -- Periode tahap, foto profil, bubarkan tim
 -- ------------------------------------------------------------------
 reset role; select set_config('request.jwt.claim.sub', :'userB', false) as _ \gset

@@ -7,6 +7,8 @@ import 'package:path_provider/path_provider.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 
 import '../domain/guidebook_import.dart';
+import '../domain/labels.dart';
+import '../domain/schedule.dart';
 import '../domain/templates.dart';
 import '../domain/text_clean.dart';
 import 'backend.dart';
@@ -172,14 +174,16 @@ class CardRepository {
   /// Membuat card beserta kategori, tahapan, persyaratan, dan berkas dari
   /// template jenis lomba. Satu transaksi lokal: semua tersimpan sekaligus,
   /// lalu dikirim berurutan saat online.
+  /// Lomba baru dari template bawaan jenisnya, atau dari template tim [custom].
   Future<String> createCard({
     required String teamId,
     required String title,
     required String kind,
+    TeamTemplateData? custom,
   }) async {
     final userId = _requireUser();
     final now = nowIso();
-    final template = templateFor(kind);
+    final template = custom?.structure ?? templateFor(kind);
     return db.writeTransaction((tx) async {
       Future<String> newId() async => (await tx.get('SELECT uuid() AS id'))['id'] as String;
 
@@ -217,12 +221,32 @@ class CardRepository {
         ]);
       }
 
-      // Folder berkas awal; bisa diganti nama, ditambah, atau dihapus.
-      for (var i = 0; i < defaultFolders.length; i++) {
-        await tx.execute('''
-          INSERT INTO file_folders (id, card_id, team_id, name, position, created_by, created_at, updated_at)
-          VALUES (uuid(), ?, ?, ?, ?, ?, ?, ?)
-        ''', [cardId, teamId, defaultFolders[i], i, userId, now, now]);
+      if (custom != null && custom.fields.isNotEmpty) {
+        final columns = custom.fields.keys.map((k) => '$k = ?').join(', ');
+        await tx.execute('UPDATE cards SET $columns WHERE id = ?', [...custom.fields.values, cardId]);
+      }
+
+      // Folder berkas awal (atau struktur folder template tim); bisa diganti
+      // nama, ditambah, atau dihapus.
+      final paths = (custom?.structure.folders.isNotEmpty ?? false) ? custom!.structure.folders : defaultFolders;
+      final folderIds = <String, String>{};
+      for (var i = 0; i < paths.length; i++) {
+        final parts = paths[i].split('/').map((x) => x.trim()).where((x) => x.isNotEmpty).toList();
+        if (parts.isEmpty || parts.length > 12) continue;
+        String? parent;
+        for (var depth = 0; depth < parts.length; depth++) {
+          final key = parts.sublist(0, depth + 1).join('/');
+          var id = folderIds[key];
+          if (id == null) {
+            id = await newId();
+            folderIds[key] = id;
+            await tx.execute('''
+              INSERT INTO file_folders (id, card_id, team_id, parent_id, name, position, created_by, created_at, updated_at)
+              VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
+            ''', [id, cardId, teamId, parent, parts[depth], i, userId, now, now]);
+          }
+          parent = id;
+        }
       }
       return cardId;
     });
@@ -364,18 +388,26 @@ class TaskRepository {
   ''', [cardId]);
 
   /// Orang yang bisa ditugaskan di card ini: anggota aktif tim + tamu card.
+  /// Orang yang bisa ditugaskan, dengan jumlah tugas aktifnya (beban kerja).
   Stream<Rows> watchAssignable(String cardId, String teamId) => _watch('''
-    SELECT m.user_id, p.display_name, 'anggota' AS kind
+    SELECT m.user_id, p.display_name, 'anggota' AS kind, $_openTasks AS open_tasks
     FROM team_members m
     LEFT JOIN profiles p ON p.id = m.user_id
     WHERE m.team_id = ? AND m.status = 'aktif'
     UNION
-    SELECT a.user_id, p.display_name, 'tamu' AS kind
+    SELECT a.user_id, p.display_name, 'tamu' AS kind, $_openTasksGuest AS open_tasks
     FROM card_access a
     LEFT JOIN profiles p ON p.id = a.user_id
     WHERE a.card_id = ? AND a.role = 'tamu'
     ORDER BY display_name COLLATE NOCASE
   ''', [teamId, cardId]);
+
+  static const _openTasks = '''(SELECT COUNT(*) FROM tasks t JOIN cards c ON c.id = t.card_id
+      WHERE t.assignee_id = m.user_id AND t.done_at IS NULL AND t.deleted_at IS NULL
+        AND c.deleted_at IS NULL AND c.archived_at IS NULL AND c.status != 'selesai')''';
+  static const _openTasksGuest = '''(SELECT COUNT(*) FROM tasks t JOIN cards c ON c.id = t.card_id
+      WHERE t.assignee_id = a.user_id AND t.done_at IS NULL AND t.deleted_at IS NULL
+        AND c.deleted_at IS NULL AND c.archived_at IS NULL AND c.status != 'selesai')''';
 
   Future<void> softDelete(String taskId) => db.execute(
       'UPDATE tasks SET deleted_at = ?, updated_by = ?, updated_at = ? WHERE id = ?',
