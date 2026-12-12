@@ -46,6 +46,10 @@ void main() {
           const ProgressSegments(done: 3, total: 8),
           const ProgressSegments(done: 3, total: 20),
           const Avatar('Raka Pratama'),
+          Row(children: [
+            for (final who in Cast.values) Avatar('X', size: 48, look: AvatarLook(cast: who, tone: Tone.blue)),
+            const AvatarCharacter(cast: Cast.koko, tone: Tone.lime, size: 64),
+          ]),
           const AvatarStack(['Raka', 'Sinta', 'Dewi', 'Bima', 'Ayu']),
           const Stamp(label: 'Juara 1', caption: 'OLIVIA 2027', icon: Icons.emoji_events_rounded),
           CheckCircle(checked: true, onChanged: (_) {}),
@@ -72,6 +76,14 @@ void main() {
     expect(progressLine(0, 0), 'Belum ada tugas');
     expect(progressLine(6, 8), 'Tinggal 2 lagi dari 8');
     expect(progressLine(8, 8), 'Semua 8 tugas beres');
+  });
+
+  test('kode foto profil', () {
+    expect(AvatarBook.parse(preset: 'semi:lime')?.cast, Cast.semi);
+    expect(AvatarBook.parse(preset: 'koko:biru')?.tone, Tone.lime);
+    expect(AvatarBook.parse(preset: 'inisial:nama'), isNull);
+    expect(AvatarBook.parse(googleUrl: 'https://contoh.id/a.jpg')?.googleUrl, 'https://contoh.id/a.jpg');
+    expect(AvatarBook.parse(preset: 'inisial:nama', googleUrl: 'https://contoh.id/a.jpg'), isNull);
   });
 
   test('inisial nama', () {

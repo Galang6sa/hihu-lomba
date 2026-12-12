@@ -48,7 +48,9 @@ App memakai tiga maskot: Semi (semanggi biru, tab Tim), Heksa (segi enam lime, t
 (kartu coral, tab Lomba dan isi card). Mereka kumpul di layar masuk dan saat card juara atau finalis.
 Pembagiannya ada di [docs/desain.md](docs/desain.md).
 
-Ikon app bisa diganti di `tool/mascot.py`: `IKON_APP = "semi"`, `"heksa"`, `"koko"`, atau `"trio"`, lalu commit.
+Ikon bawaan diatur di `tool/mascot.py`: `IKON_APP = "semi"`, `"heksa"`, `"koko"`, atau `"trio"`, lalu commit.
+Pengguna juga bisa memilih sendiri di Akun > Ikon app (keempat ikon dipasang sebagai `<activity-alias>`).
+Di update pertama yang memakai alias ini, ikon di layar utama mungkin hilang sekali; pasang lagi dari laci app.
 Workflow **Terapkan update.md** menggambar ulang ikon dan pratinjaunya, lalu menjalankan build.
 
 ## Isi repo
@@ -61,7 +63,7 @@ Workflow **Terapkan update.md** menggambar ulang ikon dan pratinjaunya, lalu men
 | `docs/gabung/` | Halaman link undangan (GitHub Pages) yang membuka app |
 | `supabase/functions/` | Edge Function: `kirim-notifikasi` (push), `hapus-akun`, `bersihkan-berkas` |
 | `tool/buat_keystore.sh` | Membuat keystore rilis sekali saja + menampilkan SHA-1 untuk Google Sign-In |
-| `tool/mascot.py` | Sumber trio maskot dan ikon app: menulis `lib/ui/mascot_data.dart`, `assets/launcher/`, dan `docs/gambar/` |
+| `tool/mascot.py` | Sumber trio maskot dan ikon app: menulis `lib/ui/mascot_data.dart`, `assets/launcher/`, `assets/ikon/`, dan `docs/gambar/` |
 | `tool/apply_update.py`, `tool/make_update.py` | Menerapkan dan membuat `update.md` |
 | `assets/` | Font Plus Jakarta Sans (OFL) dan ikon launcher Android |
 | `docs/desain.md` | Warna, huruf, maskot, dan penerapan 30 Laws of UX |
@@ -123,7 +125,11 @@ commit folder `android/` sendiri, workflow tetap memakainya dan hanya menjalanka
 - **Objektif dalam tabel**: kriteria penilaian (bobot %, total) dan hadiah per peringkat
 - **Folder berkas bertingkat** seperti Drive (pindah, ganti nama, hapus tanpa kehilangan isi), **galeri foto** per lomba dan per tim,
   foto dikecilkan otomatis sebelum diunggah, peringatan jika berkas offline lewat 500 MB
-- **Jadwal**: Gantt (batang per hari, tahap = berlian, akhir pekan diarsir, garis hari ini) dan kalender bulan, per lomba dan gabungan
+- **Jadwal**: Gantt (batang per hari, akhir pekan diarsir, garis hari ini) dan kalender bulan dengan batang lintas tanggal,
+  per lomba dan gabungan. Tahap bisa punya periode (mis. pendaftaran 7–14 Sep) atau satu tanggal (berlian)
+- **Tahan lama untuk memilih** lomba, tim, anggota, tugas, atau berkas, lalu jalankan satu aksi untuk semuanya
+  (arsipkan, sematkan, ubah status, tugaskan, atur tenggat, pindah folder, hapus, keluar, **bubarkan tim**)
+- **Foto profil** dari galeri atau karakter trio (bawaan: foto akun Google) dan **ikon app** pilihan (Semi, Heksa, Koko, Trio)
 - **Recap animasi** per lomba dan per tahun (gaya story, bisa dibagikan sebagai gambar)
 - Beranda selalu terisi: lomba berjalan, tugas tanpa PJ, aktivitas terbaru; **pencarian** offline; **daftar keputusan** per lomba dan per tim
 - **@mention** di catatan (notifikasi ke yang disebut), notifikasi keputusan baru; **kartu profil anggota**; **logo tim dan lomba**

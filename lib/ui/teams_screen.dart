@@ -4,6 +4,7 @@ import 'package:flutter/services.dart';
 import '../data/backend.dart';
 import '../data/repositories.dart';
 import '../services/links.dart';
+import 'bulk_actions.dart';
 import 'flows.dart';
 import 'kit.dart';
 import 'decisions_screen.dart';
@@ -13,6 +14,7 @@ import 'manage.dart';
 import 'member_card.dart';
 import 'mascot.dart';
 import 'parts.dart';
+import 'selection.dart';
 import 'sync_sheet.dart';
 import 'theme.dart';
 import 'visuals.dart';
@@ -20,17 +22,40 @@ import 'widgets.dart';
 
 /// Tab "Tim": tim milikku sebagai map berwarna (model mental: tim = map berisi
 /// lomba), plus lomba dari tim lain tempat aku tamu atau pembimbing.
-class TeamsScreen extends StatelessWidget {
+class TeamsScreen extends StatefulWidget {
   const TeamsScreen({super.key});
 
   @override
+  State<TeamsScreen> createState() => _TeamsScreenState();
+}
+
+class _TeamsScreenState extends State<TeamsScreen> {
+  final _selection = SelectionController<Rec>();
+  final _actions = teamActions();
+  Rows _teams = const [];
+
+  @override
+  void dispose() {
+    _selection.dispose();
+    super.dispose();
+  }
+
+  @override
   Widget build(BuildContext context) {
-    return SafeArea(
+    return SelectionScope<Rec>(
+      controller: _selection,
+      actions: _actions,
+      noun: 'tim',
+      all: () => {for (final t in _teams) t['id'] as String: t},
+      child: SafeArea(
       bottom: false,
       child: AppearScope(
         child: Live<Rows>(
           stream: teamRepo.watchMyTeamsSummary,
-          builder: (context, teams) => ListView(
+          builder: (context, teams) {
+            _teams = teams;
+            _selection.sync({for (final t in teams) t['id'] as String: t});
+            return ListView(
             padding: const EdgeInsets.fromLTRB(hPage, 8, hPage, hNavClearance),
             children: [
               Appear(
@@ -74,13 +99,28 @@ class TeamsScreen extends StatelessWidget {
                 Appear(
                   index: 2,
                   child: TwoColumnGrid(children: [
-                    for (final t in teams) _TeamFolder(team: t),
+                    for (final t in teams)
+                      Selectable<Rec>(
+                        controller: _selection,
+                        id: t['id'] as String,
+                        item: t,
+                        radius: 26,
+                        child: _TeamFolder(team: t),
+                      ),
                   ]),
+                ),
+              if (teams.isNotEmpty)
+                Padding(
+                  padding: const EdgeInsets.only(top: 8),
+                  child: Text('Tahan lama sebuah tim untuk ganti nama, logo, keluar, atau bubarkan.',
+                      style: context.tt.bodySmall?.copyWith(color: context.hc.ink3)),
                 ),
               const _SharedCards(),
             ],
-          ),
+          );
+          },
         ),
+      ),
       ),
     );
   }
@@ -470,10 +510,26 @@ class _JoinCodeChip extends StatelessWidget {
 // ---------------------------------------------------------------------------
 
 /// Anggota tim, kode tim, dan keluar dari tim.
-class MembersScreen extends StatelessWidget {
+class MembersScreen extends StatefulWidget {
   const MembersScreen({super.key, required this.teamId});
 
   final String teamId;
+
+  @override
+  State<MembersScreen> createState() => _MembersScreenState();
+}
+
+class _MembersScreenState extends State<MembersScreen> {
+  String get teamId => widget.teamId;
+  final _selection = SelectionController<Rec>();
+  late final _actions = memberActions(widget.teamId);
+  Rows _manageable = const [];
+
+  @override
+  void dispose() {
+    _selection.dispose();
+    super.dispose();
+  }
 
   Future<void> _memberActions(BuildContext context, Map<String, dynamic> m) async {
     final userId = m['user_id'] as String;
@@ -519,7 +575,12 @@ class MembersScreen extends StatelessWidget {
   Widget build(BuildContext context) {
     final hc = context.hc;
     return Scaffold(
-      body: SafeArea(
+      body: SelectionScope<Rec>(
+        controller: _selection,
+        actions: _actions,
+        noun: 'anggota',
+        all: () => {for (final m in _manageable) m['user_id'] as String: m},
+        child: SafeArea(
         child: Live<String?>(
           stream: () => teamRepo.watchMyRole(teamId),
           builder: (context, myRole) => ListView(
@@ -605,15 +666,24 @@ class MembersScreen extends StatelessWidget {
                 builder: (context, members) {
                   final activeMembers = members.where((m) => m['status'] == 'aktif').toList();
                   final former = members.where((m) => m['status'] != 'aktif').toList();
+                  _manageable = myRole == 'ketua' ? activeMembers.where((m) => m['user_id'] != currentUserId).toList() : const [];
+                  _selection.sync({for (final m in _manageable) m['user_id'] as String: m});
                   Widget row(Map<String, dynamic> m) {
                     final me = m['user_id'] == currentUserId;
                     final canManage = myRole == 'ketua' && m['status'] == 'aktif' && !me;
-                    return Pressable(
+                    return Selectable<Rec>(
+                      controller: _selection,
+                      id: m['user_id'] as String,
+                      item: m,
+                      enabled: canManage,
+                      row: true,
+                      radius: 16,
+                      child: Pressable(
                       onTap: () => showMemberCard(context, userId: m['user_id'] as String, teamId: teamId),
                       child: Padding(
                         padding: const EdgeInsets.symmetric(vertical: 8),
                         child: Row(children: [
-                          Avatar(m['display_name'] as String?, size: 44),
+                          Avatar(m['display_name'] as String?, userId: m['user_id'] as String?, size: 44),
                           const SizedBox(width: 12),
                           Expanded(
                             child: Text(
@@ -634,6 +704,7 @@ class MembersScreen extends StatelessWidget {
                             ),
                         ]),
                       ),
+                    ),
                     );
                   }
 
@@ -664,8 +735,24 @@ class MembersScreen extends StatelessWidget {
                 expand: true,
                 onPressed: () => _leave(context),
               ),
+              if (myRole == 'ketua') ...[
+                const SizedBox(height: 10),
+                PillButton(
+                  label: 'Bubarkan tim',
+                  icon: Icons.delete_forever_rounded,
+                  kind: PillKind.soft,
+                  expand: true,
+                  onPressed: () async {
+                    final rows = await teamRepo.watchTeam(teamId).first;
+                    if (rows.isEmpty || !context.mounted) return;
+                    final done = await disbandTeamFlow(context, teamId: teamId, name: rows.first['name'] as String? ?? '');
+                    if (done && context.mounted) Navigator.of(context).popUntil((r) => r.isFirst);
+                  },
+                ),
+              ],
             ],
           ),
+        ),
         ),
       ),
     );

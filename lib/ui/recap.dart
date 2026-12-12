@@ -195,7 +195,10 @@ class _RecapScreenState extends State<RecapScreen> with TickerProviderStateMixin
       value: slide.background.computeLuminance() > 0.5 ? SystemUiOverlayStyle.dark : SystemUiOverlayStyle.light,
       child: Scaffold(
         backgroundColor: slide.background,
-        body: Stack(children: [
+        // SizedBox.expand: body Scaffold hanya diberi batas longgar, jadi tanpa ini
+        // Stack menyusut setinggi baris progres dan isi slide tidak kelihatan.
+        body: SizedBox.expand(
+          child: Stack(children: [
           Positioned.fill(
             child: AnimatedContainer(duration: const Duration(milliseconds: 420), color: slide.background),
           ),
@@ -230,7 +233,11 @@ class _RecapScreenState extends State<RecapScreen> with TickerProviderStateMixin
               ),
             ),
           ),
-          SafeArea(
+          Positioned(
+            top: 0,
+            left: 0,
+            right: 0,
+            child: SafeArea(
             child: Padding(
               padding: const EdgeInsets.fromLTRB(16, 10, 10, 0),
               child: Row(children: [
@@ -262,9 +269,14 @@ class _RecapScreenState extends State<RecapScreen> with TickerProviderStateMixin
                 ),
               ]),
             ),
+            ),
           ),
           if (_paused)
-            Center(child: Icon(Icons.pause_circle_filled_rounded, size: 72, color: slide.ink.withValues(alpha: 0.5))),
+            Positioned.fill(
+              child: IgnorePointer(
+                child: Center(child: Icon(Icons.pause_circle_filled_rounded, size: 72, color: slide.ink.withValues(alpha: 0.5))),
+              ),
+            ),
           if (last)
             Positioned(
               left: 24,
@@ -289,7 +301,8 @@ class _RecapScreenState extends State<RecapScreen> with TickerProviderStateMixin
                 ]),
               ),
             ),
-        ]),
+          ]),
+        ),
       ),
     );
   }

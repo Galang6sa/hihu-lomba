@@ -1,5 +1,7 @@
 import 'dart:async';
+import 'dart:convert';
 import 'dart:math' as math;
+import 'dart:typed_data';
 
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
@@ -662,28 +664,187 @@ Tone toneFor(String? seed) {
   return tones[h % tones.length];
 }
 
+/// Tampilan foto profil satu orang.
+class AvatarLook {
+  const AvatarLook({this.photo, this.cast, this.tone, this.googleUrl});
+
+  /// Foto dari galeri (JPEG).
+  final Uint8List? photo;
+
+  /// Karakter trio dengan warna latar.
+  final Cast? cast;
+  final Tone? tone;
+
+  /// Foto akun Google (butuh internet).
+  final String? googleUrl;
+}
+
+/// Warna latar yang boleh dipilih untuk foto profil karakter.
+const avatarTones = [Tone.lime, Tone.blue, Tone.lavender, Tone.coral];
+
+/// Foto profil semua orang yang tersinkron. Diisi dari tabel profiles lewat
+/// [listen] setelah login; dipakai [Avatar] di seluruh app.
+abstract final class AvatarBook {
+  static final ValueNotifier<int> version = ValueNotifier(0);
+  static final Map<String, AvatarLook> _byId = {};
+
+  /// Nama -> tampilan, hanya untuk nama yang unik (null = dipakai >1 orang).
+  static final Map<String, AvatarLook?> _byName = {};
+  static final Map<String, Uint8List> _decoded = {};
+  static StreamSubscription<List<Map<String, dynamic>>>? _sub;
+
+  static void listen(Stream<List<Map<String, dynamic>>> profiles) {
+    _sub?.cancel();
+    _sub = profiles.listen(_update, onError: (Object _) {});
+  }
+
+  static AvatarLook? parse({String? photo, String? preset, String? googleUrl}) {
+    if (photo != null && photo.isNotEmpty) {
+      final bytes = _decoded[photo] ??= _safeDecode(photo);
+      if (bytes != null) return AvatarLook(photo: bytes);
+    }
+    // Belum memilih apa pun: foto akun Google jika ada. "inisial:nama" = inisial.
+    if (preset == null || preset.isEmpty || preset == 'google:foto') {
+      return googleUrl != null && googleUrl.startsWith('http') ? AvatarLook(googleUrl: googleUrl) : null;
+    }
+    final parts = preset.split(':');
+    if (parts.length == 2) {
+      final cast = Cast.values.where((c) => c.name == parts[0]).firstOrNull;
+      final tone = avatarTones.where((t) => t.name == parts[1]).firstOrNull;
+      if (cast != null) return AvatarLook(cast: cast, tone: tone ?? Tone.lime);
+    }
+    return null;
+  }
+
+  static Uint8List? _safeDecode(String data) {
+    try {
+      return base64Decode(data);
+    } catch (_) {
+      return null;
+    }
+  }
+
+  static void _update(List<Map<String, dynamic>> rows) {
+    _byId.clear();
+    _byName.clear();
+    final used = <String>{};
+    for (final r in rows) {
+      final look = parse(
+        photo: r['avatar_data'] as String?,
+        preset: r['avatar_preset'] as String?,
+        googleUrl: r['avatar_url'] as String?,
+      );
+      final name = (r['display_name'] as String? ?? '').trim().toLowerCase();
+      if (name.isNotEmpty) {
+        _byName[name] = _byName.containsKey(name) ? null : look;
+      }
+      if (look == null) continue;
+      final id = r['id'] as String?;
+      if (id != null) _byId[id] = look;
+      if (r['avatar_data'] is String) used.add(r['avatar_data'] as String);
+    }
+    _decoded.removeWhere((k, _) => !used.contains(k));
+    version.value++;
+  }
+
+  static AvatarLook? find({String? userId, String? name}) {
+    if (userId != null) return _byId[userId];
+    final key = (name ?? '').trim().toLowerCase();
+    return key.isEmpty ? null : _byName[key];
+  }
+}
+
+/// Foto profil bulat: foto galeri, karakter trio, foto Google, atau inisial.
+/// [userId] paling tepat; tanpa itu dicari dari [name] jika namanya unik.
 class Avatar extends StatelessWidget {
-  const Avatar(this.name, {super.key, this.size = 40, this.ring});
+  const Avatar(this.name, {super.key, this.size = 40, this.ring, this.userId, this.look});
 
   final String? name;
   final double size;
   final Color? ring;
+  final String? userId;
+
+  /// Paksa tampilan tertentu (pratinjau di pemilih foto profil).
+  final AvatarLook? look;
 
   @override
   Widget build(BuildContext context) {
+    if (look != null) return _build(context, look);
+    return ValueListenableBuilder<int>(
+      valueListenable: AvatarBook.version,
+      builder: (context, _, __) => _build(context, AvatarBook.find(userId: userId, name: name)),
+    );
+  }
+
+  Widget _initials(BuildContext context) {
     final t = context.hc.tone(toneFor(name));
     return Container(
       width: size,
       height: size,
       alignment: Alignment.center,
-      decoration: BoxDecoration(
-        color: t.strong,
-        shape: BoxShape.circle,
-        border: ring == null ? null : Border.all(color: ring!, width: 2),
-      ),
+      color: t.strong,
       child: Text(
         initials(name),
         style: context.tt.labelLarge?.copyWith(color: t.onStrong, fontSize: size * 0.36, height: 1),
+      ),
+    );
+  }
+
+  Widget _build(BuildContext context, AvatarLook? look) {
+    final px = (size * MediaQuery.devicePixelRatioOf(context)).round();
+    final Widget face;
+    if (look?.photo != null) {
+      face = Image.memory(look!.photo!, width: size, height: size, fit: BoxFit.cover, gaplessPlayback: true, cacheWidth: px);
+    } else if (look?.cast != null) {
+      face = AvatarCharacter(cast: look!.cast!, tone: look.tone ?? Tone.lime, size: size);
+    } else if (look?.googleUrl != null) {
+      face = Image.network(
+        look!.googleUrl!,
+        width: size,
+        height: size,
+        fit: BoxFit.cover,
+        cacheWidth: px,
+        errorBuilder: (context, _, __) => _initials(context),
+      );
+    } else {
+      face = _initials(context);
+    }
+    return Container(
+      width: size,
+      height: size,
+      decoration: BoxDecoration(
+        shape: BoxShape.circle,
+        border: ring == null ? null : Border.all(color: ring!, width: 2),
+      ),
+      child: ClipOval(child: face),
+    );
+  }
+}
+
+/// Karakter trio di dalam lingkaran berwarna (foto profil karakter).
+class AvatarCharacter extends StatelessWidget {
+  const AvatarCharacter({super.key, required this.cast, required this.tone, required this.size});
+
+  final Cast cast;
+  final Tone tone;
+  final double size;
+
+  @override
+  Widget build(BuildContext context) {
+    final t = context.hc.tone(tone);
+    final mascot = size * 1.25;
+    return Container(
+      width: size,
+      height: size,
+      color: t.strong,
+      child: OverflowBox(
+        maxWidth: mascot,
+        maxHeight: mascot,
+        alignment: const Alignment(0, -0.1),
+        child: Transform.translate(
+          offset: Offset(0, size * 0.12),
+          child: Mascot(Pose.normal, who: cast, size: mascot, animate: false, props: false, onDark: t.strong.computeLuminance() < 0.4),
+        ),
       ),
     );
   }
@@ -1106,41 +1267,6 @@ class _DelayedSpinnerState extends State<DelayedSpinner> {
       ),
     );
   }
-}
-
-/// Latar kertas bergaris kotak halus (dipakai di layar masuk).
-class GridBackground extends StatelessWidget {
-  const GridBackground({super.key, required this.child});
-
-  final Widget child;
-
-  @override
-  Widget build(BuildContext context) {
-    return CustomPaint(painter: _GridPainter(context.hc.line.withValues(alpha: 0.7)), child: child);
-  }
-}
-
-class _GridPainter extends CustomPainter {
-  const _GridPainter(this.color);
-
-  final Color color;
-
-  @override
-  void paint(Canvas canvas, Size size) {
-    const step = 28.0;
-    final paint = Paint()
-      ..color = color
-      ..strokeWidth = 1;
-    for (var x = 0.0; x <= size.width; x += step) {
-      canvas.drawLine(Offset(x, 0), Offset(x, size.height), paint);
-    }
-    for (var y = 0.0; y <= size.height; y += step) {
-      canvas.drawLine(Offset(0, y), Offset(size.width, y), paint);
-    }
-  }
-
-  @override
-  bool shouldRepaint(_GridPainter oldDelegate) => oldDelegate.color != color;
 }
 
 /// Lingkaran centang besar (target sentuh 48 dp, lingkaran 26 dp).

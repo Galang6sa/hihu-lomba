@@ -215,7 +215,7 @@ class _Header extends StatelessWidget {
           child: Pressable(
             onTap: onProfile,
             semanticLabel: 'Akun dan keluar',
-            child: Avatar(name, size: 48),
+            child: Avatar(name, userId: currentUserId, size: 48),
           ),
         ),
       ]),
@@ -483,7 +483,7 @@ class _Activity extends StatelessWidget {
                   child: Padding(
                     padding: const EdgeInsets.all(8),
                     child: Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                      Avatar(rows[i]['who'] as String?, size: 36),
+                      Avatar(rows[i]['who'] as String?, userId: rows[i]['who_id'] as String?, size: 36),
                       const SizedBox(width: 12),
                       Expanded(
                         child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [

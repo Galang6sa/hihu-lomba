@@ -47,6 +47,9 @@ dev_dependencies:
 
 flutter:
   uses-material-design: true
+  # Pratinjau ikon app pilihan (dibuat tool/mascot.py).
+  assets:
+    - assets/ikon/
   # Plus Jakarta Sans (SIL OFL 1.1, lihat assets/fonts/OFL.txt), dibundel supaya
   # tampil sama saat offline. Subset Latin dari Fontsource.
   fonts:

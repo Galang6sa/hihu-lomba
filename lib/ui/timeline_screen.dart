@@ -4,13 +4,15 @@ import 'package:flutter/material.dart';
 
 import '../data/repositories.dart';
 import '../domain/labels.dart';
+import 'card_screen.dart';
 import 'flows.dart';
 import 'kit.dart';
 import 'mascot.dart';
 import 'theme.dart';
 import 'widgets.dart';
 
-/// Jadwal: Gantt (batang per hari, tahap = berlian) dan kalender bulan.
+/// Jadwal: Gantt (batang per hari; tahap = berlian, atau batang jika punya
+/// periode) dan kalender bulan dengan batang lintas tanggal.
 /// [cardId] null = gabungan semua lomba aktif (tahapnya) dan tugasku.
 class TimelineScreen extends StatefulWidget {
   const TimelineScreen({super.key, this.cardId, this.title});
@@ -142,12 +144,20 @@ class _Item {
 
   bool get overdue => !done && outcome == null && end.isBefore(DateTime.now());
 
+  /// Berlangsung lebih dari satu hari (digambar sebagai batang).
+  bool get spans => _day(start) != _day(end);
+
+  /// Aktif pada [day] (antara hari mulai dan hari deadline).
+  bool covers(DateTime day) => !day.isBefore(_day(start)) && !day.isAfter(_day(end));
+
   static _Item? from(Map<String, dynamic> r) {
     final end = parseTime(r['due_at']);
     if (end == null) return null;
     final stage = r['type'] == 'tahap';
     final explicit = parseTime(r['starts_at']);
-    var start = stage ? end : (explicit ?? parseTime(r['created_at']) ?? end);
+    // Tahap tanpa tanggal mulai = satu titik di deadline; tugas tanpa tanggal
+    // mulai dianggap mulai saat dibuat.
+    var start = stage ? (explicit ?? end) : (explicit ?? parseTime(r['created_at']) ?? end);
     if (start.isAfter(end)) start = end;
     return _Item(
       id: r['id'] as String,
@@ -174,12 +184,15 @@ Future<void> _itemActions(BuildContext context, _Item item, bool showLomba) asyn
     message: [
       if (showLomba) item.cardTitle,
       item.stage
-          ? 'Tahap · ${formatDate(item.end, withTime: item.end.hour != 23)}'
-          : '${formatDate(item.start)} – ${formatDate(item.end, withTime: item.end.hour != 23)}',
+          ? 'Tahap · ${item.spans ? formatPeriod(item.start, item.end) : formatDate(item.end, withTime: item.end.hour != 23)}'
+          : 'Tugas · ${formatPeriod(item.start, item.end)}',
       if (item.assignee != null) 'PJ: ${item.assignee}',
     ].join('\n'),
     options: [
       const SheetOption('open', 'Buka lomba', Icons.open_in_new_rounded, tone: Tone.blue),
+      if (item.stage)
+        const SheetOption('period', 'Atur tanggal atau periode', Icons.date_range_rounded,
+            subtitle: 'Mis. pendaftaran 7–14 Sep', tone: Tone.lime),
       if (!item.stage) ...[
         SheetOption('start', item.hasStart ? 'Ubah tanggal mulai' : 'Atur tanggal mulai', Icons.play_arrow_rounded,
             subtitle: 'Menentukan awal batang Gantt', tone: Tone.lime),
@@ -203,6 +216,11 @@ Future<void> _itemActions(BuildContext context, _Item item, bool showLomba) asyn
       if (picked != null && context.mounted) await runAction(context, () => lombaExtras.setStart(item.id, picked));
     case 'clear':
       await runAction(context, () => lombaExtras.setStart(item.id, null));
+    case 'period':
+      final picked = await pickStageSchedule(context, title: item.title, start: item.hasStart ? item.start : null, due: item.end);
+      if (picked != null && context.mounted) {
+        await runAction(context, () => taskRepo.setStageSchedule(item.id, picked.$1, picked.$2));
+      }
   }
 }
 
@@ -429,6 +447,23 @@ class _GanttPainter extends CustomPainter {
           'gugur' => hc.tone(Tone.coral).strong,
           _ => item.overdue ? hc.tone(Tone.coral).strong : hc.tone(Tone.blue).strong,
         };
+        if (item.spans) {
+          // Periode tahap: batang penuh dari hari mulai sampai akhir hari deadline.
+          final left = _day(item.start).difference(from).inDays * dayWidth + 3;
+          final right = (_day(item.end).difference(from).inDays + 1) * dayWidth - 3;
+          final bar = RRect.fromRectAndRadius(Rect.fromLTRB(left, cy - 11, right, cy + 11), const Radius.circular(11));
+          canvas.drawRRect(bar, Paint()..color = color);
+          final title = TextPainter(
+            text: TextSpan(text: item.title, style: labelStyle.copyWith(color: onColor(color), fontWeight: FontWeight.w800)),
+            textDirection: TextDirection.ltr,
+            maxLines: 1,
+            ellipsis: '…',
+          )..layout(maxWidth: math.max(0, right - left - 16));
+          if (right - left > 40) title.paint(canvas, Offset(left + 8, cy - title.height / 2));
+          _text(canvas, '${formatShort(item.start)} – ${formatShort(item.end)}', Offset(right + 6, cy - 8),
+              labelStyle.copyWith(color: hc.ink2), center: false);
+          continue;
+        }
         final path = Path()
           ..moveTo(x, cy - 10)
           ..lineTo(x + 10, cy)
@@ -438,10 +473,10 @@ class _GanttPainter extends CustomPainter {
         canvas.drawPath(path, Paint()..color = color);
         _text(canvas, formatShort(item.end), Offset(x + 14, cy - 8), labelStyle.copyWith(color: hc.ink2), center: false);
       } else {
-        final left = _x(item.start);
-        final right = math.max(left + dayWidth * 0.5, _x(item.end));
+        final left = _day(item.start).difference(from).inDays * dayWidth + 3;
+        final right = (_day(item.end).difference(from).inDays + 1) * dayWidth - 3;
         final tone = item.done ? Tone.neutral : (item.overdue ? Tone.coral : Tone.lime);
-        final rect = RRect.fromRectAndRadius(Rect.fromLTRB(left, cy - 9, right, cy + 9), const Radius.circular(9));
+        final rect = RRect.fromRectAndRadius(Rect.fromLTRB(left, cy - 10, right, cy + 10), const Radius.circular(10));
         canvas.drawRRect(rect, Paint()..color = item.done ? hc.muted : hc.tone(tone).soft);
         canvas.drawRRect(
           rect,
@@ -450,7 +485,20 @@ class _GanttPainter extends CustomPainter {
             ..style = PaintingStyle.stroke
             ..strokeWidth = item.hasStart ? 1.5 : 1,
         );
-        _text(canvas, formatShort(item.end), Offset(right + 6, cy - 8), labelStyle.copyWith(color: hc.ink3), center: false);
+        if (right - left > 60) {
+          final title = TextPainter(
+            text: TextSpan(
+              text: item.title,
+              style: labelStyle.copyWith(color: item.done ? hc.ink3 : hc.tone(tone).ink, fontWeight: FontWeight.w700),
+            ),
+            textDirection: TextDirection.ltr,
+            maxLines: 1,
+            ellipsis: '…',
+          )..layout(maxWidth: right - left - 16);
+          title.paint(canvas, Offset(left + 8, cy - title.height / 2));
+        }
+        _text(canvas, item.spans ? '${formatShort(item.start)} – ${formatShort(item.end)}' : formatShort(item.end),
+            Offset(right + 6, cy - 8), labelStyle.copyWith(color: hc.ink3), center: false);
       }
     }
   }
@@ -481,7 +529,7 @@ class _MonthCalendarState extends State<_MonthCalendar> {
 
   static const _names = ['Januari', 'Februari', 'Maret', 'April', 'Mei', 'Juni', 'Juli', 'Agustus', 'September', 'Oktober', 'November', 'Desember'];
 
-  List<_Item> _on(DateTime day) => widget.items.where((i) => _day(i.end) == day).toList();
+  void _shift(int months) => setState(() => _month = DateTime(_month.year, _month.month + months));
 
   @override
   Widget build(BuildContext context) {
@@ -489,26 +537,17 @@ class _MonthCalendarState extends State<_MonthCalendar> {
     final first = DateTime(_month.year, _month.month);
     final lead = (first.weekday + 6) % 7; // Senin = 0
     final daysInMonth = DateTime(_month.year, _month.month + 1, 0).day;
-    final cells = ((lead + daysInMonth) / 7).ceil() * 7;
-    final today = _day(DateTime.now());
-    final selectedItems = _on(_selected);
+    final weeks = ((lead + daysInMonth) / 7).ceil();
+    final gridStart = first.subtract(Duration(days: lead));
+    final selectedItems = widget.items.where((i) => i.covers(_selected)).toList()
+      ..sort((a, b) => a.end.compareTo(b.end));
     return ListView(padding: const EdgeInsets.fromLTRB(hPage, 0, hPage, 40), children: [
       Row(children: [
-        CircleIconButton(
-          icon: Icons.chevron_left_rounded,
-          tooltip: 'Bulan sebelumnya',
-          size: 40,
-          onPressed: () => setState(() => _month = DateTime(_month.year, _month.month - 1)),
-        ),
+        CircleIconButton(icon: Icons.chevron_left_rounded, tooltip: 'Bulan sebelumnya', size: 40, onPressed: () => _shift(-1)),
         Expanded(
           child: Text('${_names[_month.month - 1]} ${_month.year}', textAlign: TextAlign.center, style: context.tt.titleMedium),
         ),
-        CircleIconButton(
-          icon: Icons.chevron_right_rounded,
-          tooltip: 'Bulan berikutnya',
-          size: 40,
-          onPressed: () => setState(() => _month = DateTime(_month.year, _month.month + 1)),
-        ),
+        CircleIconButton(icon: Icons.chevron_right_rounded, tooltip: 'Bulan berikutnya', size: 40, onPressed: () => _shift(1)),
       ]),
       const SizedBox(height: 10),
       Row(children: [
@@ -516,54 +555,38 @@ class _MonthCalendarState extends State<_MonthCalendar> {
           Expanded(child: Text(d, textAlign: TextAlign.center, style: context.tt.labelSmall?.copyWith(color: hc.ink3))),
       ]),
       const SizedBox(height: 6),
-      GridView.builder(
-        shrinkWrap: true,
-        physics: const NeverScrollableScrollPhysics(),
-        itemCount: cells,
-        gridDelegate: const SliverGridDelegateWithFixedCrossAxisCount(crossAxisCount: 7, childAspectRatio: 0.82),
-        itemBuilder: (context, i) {
-          final dayNumber = i - lead + 1;
-          if (dayNumber < 1 || dayNumber > daysInMonth) return const SizedBox.shrink();
-          final day = DateTime(_month.year, _month.month, dayNumber);
-          final items = _on(day);
-          final selected = day == _selected;
-          final isToday = day == today;
-          return Pressable(
-            onTap: () => setState(() => _selected = day),
-            semanticLabel: '${formatDate(day)}, ${items.length} jadwal',
-            child: Container(
-              margin: const EdgeInsets.all(2),
-              decoration: BoxDecoration(
-                color: selected ? hc.ink : (isToday ? hc.tone(Tone.blue).soft : null),
-                borderRadius: BorderRadius.circular(14),
-              ),
-              child: Column(mainAxisAlignment: MainAxisAlignment.center, children: [
-                Text('$dayNumber',
-                    style: context.tt.labelLarge?.copyWith(
-                      color: selected ? hc.paper : (day.weekday >= 6 ? hc.ink3 : hc.ink),
-                      fontWeight: isToday ? FontWeight.w800 : null,
-                    )),
-                const SizedBox(height: 4),
-                Row(mainAxisAlignment: MainAxisAlignment.center, children: [
-                  for (final item in items.take(3))
-                    Container(
-                      width: 6,
-                      height: 6,
-                      margin: const EdgeInsets.symmetric(horizontal: 1.5),
-                      decoration: BoxDecoration(
-                        color: item.stage
-                            ? hc.tone(Tone.blue).strong
-                            : (item.overdue ? hc.tone(Tone.coral).strong : (item.done ? hc.ink3 : hc.tone(Tone.lime).strong)),
-                        shape: item.stage ? BoxShape.rectangle : BoxShape.circle,
-                      ),
-                    ),
-                ]),
-              ]),
-            ),
-          );
+      // Geser kiri/kanan untuk ganti bulan.
+      GestureDetector(
+        onHorizontalDragEnd: (d) {
+          final v = d.primaryVelocity ?? 0;
+          if (v.abs() > 250) _shift(v < 0 ? 1 : -1);
         },
+        child: Container(
+          decoration: BoxDecoration(color: hc.card, borderRadius: BorderRadius.circular(22)),
+          clipBehavior: Clip.antiAlias,
+          child: Column(children: [
+            for (var w = 0; w < weeks; w++)
+              _WeekRow(
+                start: gridStart.add(Duration(days: w * 7)),
+                month: _month.month,
+                items: widget.items,
+                selected: _selected,
+                last: w == weeks - 1,
+                onSelect: (day) => setState(() {
+                  _selected = day;
+                  if (day.month != _month.month) _month = DateTime(day.year, day.month);
+                }),
+              ),
+          ]),
+        ),
       ),
-      const SizedBox(height: 14),
+      const SizedBox(height: 10),
+      Wrap(spacing: 14, runSpacing: 6, children: [
+        _Legend(color: hc.tone(Tone.blue).strong, label: 'Tahap lomba'),
+        _Legend(color: hc.tone(Tone.lime).strong, label: 'Tugas'),
+        _Legend(color: hc.tone(Tone.coral).strong, label: 'Lewat deadline'),
+      ]),
+      const SizedBox(height: 18),
       Text(formatDate(_selected), style: context.tt.titleMedium),
       const SizedBox(height: 8),
       if (selectedItems.isEmpty)
@@ -586,7 +609,10 @@ class _MonthCalendarState extends State<_MonthCalendar> {
                     Text(
                       [
                         if (widget.showLomba) item.cardTitle,
-                        if (item.end.hour != 23) formatDate(item.end, withTime: true).split(', ').last,
+                        item.spans
+                            ? formatPeriod(item.start, item.end)
+                            : (item.end.hour != 23 ? 'pukul ${formatDate(item.end, withTime: true).split(', ').last}' : 'deadline hari ini'),
+                        if (item.spans && _day(item.end) == _selected) 'hari terakhir',
                         if (item.assignee != null) item.assignee!,
                       ].join(' · '),
                       style: context.tt.bodySmall?.copyWith(color: hc.ink3),
@@ -597,6 +623,246 @@ class _MonthCalendarState extends State<_MonthCalendar> {
             ),
           ),
     ]);
+  }
+}
+
+class _Legend extends StatelessWidget {
+  const _Legend({required this.color, required this.label});
+
+  final Color color;
+  final String label;
+
+  @override
+  Widget build(BuildContext context) {
+    return Row(mainAxisSize: MainAxisSize.min, children: [
+      Container(width: 18, height: 8, decoration: BoxDecoration(color: color, borderRadius: BorderRadius.circular(4))),
+      const SizedBox(width: 6),
+      Text(label, style: context.tt.labelSmall?.copyWith(color: context.hc.ink3)),
+    ]);
+  }
+}
+
+/// Satu minggu di kalender: angka tanggal, lalu batang jadwal yang membentang
+/// lintas hari (seperti kalender Google). Paling banyak tiga lajur; sisanya
+/// ditulis "+n" di hari itu.
+class _WeekRow extends StatelessWidget {
+  const _WeekRow({
+    required this.start,
+    required this.month,
+    required this.items,
+    required this.selected,
+    required this.last,
+    required this.onSelect,
+  });
+
+  final DateTime start;
+  final int month;
+  final List<_Item> items;
+  final DateTime selected;
+  final bool last;
+  final ValueChanged<DateTime> onSelect;
+
+  static const _lanes = 3;
+  static const _dayHeight = 30.0;
+  static const _laneHeight = 21.0;
+  static const _moreHeight = 15.0;
+
+  @override
+  Widget build(BuildContext context) {
+    final hc = context.hc;
+    final today = _day(DateTime.now());
+    final end = start.add(const Duration(days: 6));
+    final days = [for (var i = 0; i < 7; i++) DateTime(start.year, start.month, start.day + i)];
+
+    // Potongan batang di minggu ini, ditata ke lajur (yang mulai duluan dan
+    // lebih panjang di atas; tahap sebelum tugas).
+    final segments = <_Segment7>[];
+    final visible = items.where((i) => !_day(i.end).isBefore(start) && !_day(i.start).isAfter(end)).toList()
+      ..sort((a, b) {
+        final s = _day(a.start).compareTo(_day(b.start));
+        if (s != 0) return s;
+        final len = _day(b.end).difference(_day(b.start)).compareTo(_day(a.end).difference(_day(a.start)));
+        if (len != 0) return len;
+        return (a.stage ? 0 : 1).compareTo(b.stage ? 0 : 1);
+      });
+    final laneEnd = List<int>.filled(_lanes, -1);
+    final hidden = List<int>.filled(7, 0);
+    for (final item in visible) {
+      final s = _day(item.start).isBefore(start) ? start : _day(item.start);
+      final e = _day(item.end).isAfter(end) ? end : _day(item.end);
+      final c0 = s.difference(start).inDays;
+      final c1 = e.difference(start).inDays;
+      var lane = -1;
+      for (var l = 0; l < _lanes; l++) {
+        if (laneEnd[l] < c0) {
+          lane = l;
+          break;
+        }
+      }
+      if (lane < 0) {
+        for (var c = c0; c <= c1; c++) {
+          hidden[c]++;
+        }
+        continue;
+      }
+      laneEnd[lane] = c1;
+      segments.add(_Segment7(
+        item: item,
+        lane: lane,
+        c0: c0,
+        c1: c1,
+        cutLeft: _day(item.start).isBefore(start),
+        cutRight: _day(item.end).isAfter(end),
+      ));
+    }
+    final usedLanes = segments.isEmpty ? 0 : segments.map((s) => s.lane).reduce(math.max) + 1;
+    final anyHidden = hidden.any((n) => n > 0);
+    final height = _dayHeight + math.max(1, usedLanes) * _laneHeight + (anyHidden ? _moreHeight : 0) + 6;
+
+    return Container(
+      height: height,
+      decoration: BoxDecoration(border: last ? null : Border(bottom: BorderSide(color: hc.line.withValues(alpha: 0.6)))),
+      child: LayoutBuilder(builder: (context, box) {
+        final cell = box.maxWidth / 7;
+        return Stack(children: [
+          // Sel hari: ketuk untuk melihat agendanya.
+          Row(children: [
+            for (final day in days)
+              Expanded(
+                child: Semantics(
+                  button: true,
+                  label: '${formatDate(day)}, ${items.where((i) => i.covers(day)).length} jadwal',
+                  child: GestureDetector(
+                    behavior: HitTestBehavior.opaque,
+                    onTap: () => onSelect(day),
+                    child: AnimatedContainer(
+                      duration: const Duration(milliseconds: 160),
+                      color: day == selected ? hc.tone(Tone.blue).soft.withValues(alpha: 0.55) : Colors.transparent,
+                    ),
+                  ),
+                ),
+              ),
+          ]),
+          // Angka tanggal.
+          for (var i = 0; i < 7; i++)
+            Positioned(
+              left: i * cell,
+              width: cell,
+              top: 4,
+              child: IgnorePointer(
+                child: Center(
+                  child: Container(
+                    width: 24,
+                    height: 24,
+                    alignment: Alignment.center,
+                    decoration: BoxDecoration(
+                      color: days[i] == selected ? hc.ink : (days[i] == today ? hc.tone(Tone.blue).strong : null),
+                      shape: BoxShape.circle,
+                    ),
+                    child: Text(
+                      '${days[i].day}',
+                      style: context.tt.labelMedium?.copyWith(
+                        color: days[i] == selected
+                            ? hc.paper
+                            : days[i] == today
+                                ? onColor(hc.tone(Tone.blue).strong)
+                                : (days[i].month != month ? hc.ink3.withValues(alpha: 0.5) : (i >= 5 ? hc.ink3 : hc.ink)),
+                        fontWeight: days[i] == today || days[i] == selected ? FontWeight.w800 : FontWeight.w600,
+                      ),
+                    ),
+                  ),
+                ),
+              ),
+            ),
+          // Batang jadwal.
+          for (final seg in segments)
+            Positioned(
+              left: seg.c0 * cell + (seg.cutLeft ? 0 : 2),
+              width: (seg.c1 - seg.c0 + 1) * cell - (seg.cutLeft ? 0 : 2) - (seg.cutRight ? 0 : 2),
+              top: _dayHeight + seg.lane * _laneHeight + 2,
+              height: _laneHeight - 4,
+              child: IgnorePointer(child: _Bar(segment: seg)),
+            ),
+          // Jadwal yang tidak muat.
+          if (anyHidden)
+            for (var i = 0; i < 7; i++)
+              if (hidden[i] > 0)
+                Positioned(
+                  left: i * cell,
+                  width: cell,
+                  top: _dayHeight + math.max(1, usedLanes) * _laneHeight + 1,
+                  child: IgnorePointer(
+                    child: Text('+${hidden[i]}',
+                        textAlign: TextAlign.center, style: context.tt.labelSmall?.copyWith(color: hc.ink2, fontWeight: FontWeight.w800)),
+                  ),
+                ),
+        ]);
+      }),
+    );
+  }
+}
+
+class _Segment7 {
+  const _Segment7({required this.item, required this.lane, required this.c0, required this.c1, required this.cutLeft, required this.cutRight});
+
+  final _Item item;
+  final int lane;
+  final int c0;
+  final int c1;
+
+  /// Batang berlanjut dari minggu sebelumnya / ke minggu berikutnya.
+  final bool cutLeft;
+  final bool cutRight;
+}
+
+class _Bar extends StatelessWidget {
+  const _Bar({required this.segment});
+
+  final _Segment7 segment;
+
+  @override
+  Widget build(BuildContext context) {
+    final hc = context.hc;
+    final item = segment.item;
+    final Color bg;
+    final Color fg;
+    if (item.stage) {
+      final tone = switch (item.outcome) { 'lolos' => Tone.lime, 'gugur' => Tone.coral, _ => item.overdue ? Tone.coral : Tone.blue };
+      bg = hc.tone(tone).strong;
+      fg = onColor(bg);
+    } else if (item.done) {
+      bg = hc.muted;
+      fg = hc.ink3;
+    } else {
+      final tone = item.overdue ? Tone.coral : Tone.lime;
+      bg = hc.tone(tone).soft;
+      fg = hc.tone(tone).ink;
+    }
+    const r = Radius.circular(7);
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 5),
+      alignment: Alignment.centerLeft,
+      decoration: BoxDecoration(
+        color: bg,
+        borderRadius: BorderRadius.horizontal(
+          left: segment.cutLeft ? Radius.zero : r,
+          right: segment.cutRight ? Radius.zero : r,
+        ),
+      ),
+      child: Text(
+        item.title,
+        maxLines: 1,
+        overflow: TextOverflow.clip,
+        softWrap: false,
+        style: context.tt.labelSmall?.copyWith(
+          color: fg,
+          fontSize: 10.5,
+          height: 1.1,
+          fontWeight: FontWeight.w700,
+          decoration: item.done ? TextDecoration.lineThrough : null,
+        ),
+      ),
+    );
   }
 }
 

@@ -16,7 +16,7 @@ Baca guidebook yang kulampirkan atau kutempel di bawah, lalu jawab HANYA dengan 
   "link_guidebook": "https://... (kosongkan jika tidak ada)",
   "tema": "Tema atau subtema lomba",
   "tahapan": [
-    {"nama": "Pendaftaran & pengumpulan abstrak", "deadline": "2026-12-20", "jam": "23:59"}
+    {"nama": "Pendaftaran & pengumpulan abstrak", "mulai": "2026-12-07", "deadline": "2026-12-20", "jam": "23:59"}
   ],
   "persyaratan": ["KTM atau surat keterangan mahasiswa aktif", "Surat orisinalitas bermaterai"],
   "berkas_wajib": ["Abstrak", "Full paper", "Slide presentasi final"],
@@ -32,6 +32,7 @@ Baca guidebook yang kulampirkan atau kutempel di bawah, lalu jawab HANYA dengan 
 
 Aturan:
 - Tanggal selalu YYYY-MM-DD dan jam HH:MM (WIB). Jika jam tidak disebut, tulis "23:59".
+- "mulai" diisi jika tahap punya periode (mis. pendaftaran 7-20 Desember); kosongkan jika hanya ada satu tanggal.
 - Jangan mengarang. Jika informasi tidak ada di guidebook, kosongkan teksnya atau gunakan [].
 - "bobot" berupa angka persen tanpa tanda %. Kosongkan (null) jika guidebook tidak menyebut bobot.
 - Urutkan tahapan dari yang paling awal.
@@ -41,9 +42,12 @@ Guidebook:
 ''';
 
 class ImportedStage {
-  const ImportedStage(this.title, this.due);
+  const ImportedStage(this.title, this.due, {this.start});
 
   final String title;
+
+  /// Awal periode tahap (awal hari, waktu lokal). Null = hanya deadline.
+  final DateTime? start;
 
   /// Waktu lokal. Jam 23.59 berarti hanya tanggal (deadline akhir hari).
   final DateTime? due;
@@ -179,7 +183,10 @@ GuidebookImport parseGuidebookJson(String raw) {
       if (s is Map) {
         final name = _text(s['nama'] ?? s['name']);
         if (name.isEmpty) continue;
-        stages.add(ImportedStage(name, parseImportDate(_text(s['deadline'] ?? s['tanggal']), _text(s['jam']))));
+        final due = parseImportDate(_text(s['deadline'] ?? s['tanggal']), _text(s['jam']));
+        final rawStart = parseImportDate(_text(s['mulai'] ?? s['start']), '00:00');
+        final start = rawStart != null && due != null && rawStart.isBefore(due) ? rawStart : null;
+        stages.add(ImportedStage(name, due, start: start));
       } else if (s is String && s.trim().isNotEmpty) {
         stages.add(ImportedStage(s.trim(), null));
       }

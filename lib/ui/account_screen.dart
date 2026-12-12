@@ -10,6 +10,7 @@ import 'battery_guide.dart';
 import 'kit.dart';
 import 'lomba_files.dart';
 import 'mascot.dart';
+import 'personalize.dart';
 import 'recap.dart';
 import 'sync_sheet.dart';
 import 'teams_screen.dart';
@@ -164,13 +165,32 @@ class _AccountScreenState extends State<AccountScreen> with WidgetsBindingObserv
             const SizedBox(height: 16),
 
             // Profil
-            Live<String?>(
-              stream: todayRepo.watchMyName,
-              builder: (context, name) => FlatCard(
+            Live<Rows>(
+              stream: accountRepo.watchMyProfile,
+              builder: (context, rows) {
+                final profile = rows.isEmpty ? <String, dynamic>{'id': currentUserId} : rows.first;
+                final name = profile['display_name'] as String?;
+                return FlatCard(
                 color: hc.anchor,
                 padding: const EdgeInsets.all(18),
                 child: Row(children: [
-                  Avatar(name ?? email, size: 64),
+                  Pressable(
+                    onTap: () => changeAvatarFlow(context, profile),
+                    semanticLabel: 'Ganti foto profil',
+                    child: Stack(clipBehavior: Clip.none, children: [
+                      Avatar(name ?? email, userId: currentUserId, size: 64),
+                      Positioned(
+                        right: -4,
+                        bottom: -4,
+                        child: Container(
+                          width: 26,
+                          height: 26,
+                          decoration: BoxDecoration(color: Brand.lime, shape: BoxShape.circle, border: Border.all(color: hc.anchor, width: 2)),
+                          child: const Icon(Icons.photo_camera_rounded, size: 14, color: Brand.ink),
+                        ),
+                      ),
+                    ]),
+                  ),
                   const SizedBox(width: 14),
                   Expanded(
                     child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
@@ -193,7 +213,8 @@ class _AccountScreenState extends State<AccountScreen> with WidgetsBindingObserv
                     onPressed: () => _rename(name),
                   ),
                 ]),
-              ),
+              );
+              },
             ),
 
             // Tim
@@ -291,6 +312,30 @@ class _AccountScreenState extends State<AccountScreen> with WidgetsBindingObserv
                     selected: (theme ?? 'sistem') == value,
                     onTap: () => accountRepo.setSetting(settingTheme, value == 'sistem' ? null : value),
                   ),
+              ]),
+            ),
+            const SizedBox(height: 10),
+            FlatCard(
+              padding: EdgeInsets.zero,
+              child: Column(children: [
+                _Row(
+                  icon: Icons.face_retouching_natural_rounded,
+                  tone: Tone.lime,
+                  title: 'Foto profil',
+                  subtitle: 'Dari galeri, karakter trio, atau foto Google',
+                  onTap: () async {
+                    final rows = await accountRepo.watchMyProfile().first;
+                    if (context.mounted && rows.isNotEmpty) await changeAvatarFlow(context, rows.first);
+                  },
+                ),
+                _Row(
+                  icon: Icons.apps_rounded,
+                  tone: Tone.blue,
+                  title: 'Ikon app',
+                  subtitle: 'Semi, Heksa, Koko, atau Trio di layar utama',
+                  divider: true,
+                  onTap: () => changeAppIconFlow(context),
+                ),
               ]),
             ),
 

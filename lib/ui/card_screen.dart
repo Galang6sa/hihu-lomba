@@ -24,6 +24,7 @@ import 'recap.dart';
 import 'timeline_screen.dart';
 import 'reminder_prompt.dart';
 import 'sync_sheet.dart';
+import 'selection.dart';
 import 'theme.dart';
 import 'visuals.dart';
 import 'widgets.dart';
@@ -545,11 +546,17 @@ class _SummaryTab extends StatelessWidget {
   Future<void> _addStage(BuildContext context) async {
     final title = await askText(context, title: 'Tahap baru', hint: 'Mis. Pengumpulan abstrak', confirm: 'Lanjut');
     if (title == null || !context.mounted) return;
-    final due = await pickDeadline(context, help: 'Deadline "$title" (boleh dilewati)');
+    final when = await pickStageSchedule(context, title: title);
     if (!context.mounted) return;
     await runAction(
       context,
-      () => taskRepo.addStage(cardId: _cardId, teamId: card['team_id'] as String, title: title, dueAt: due),
+      () => taskRepo.addStage(
+        cardId: _cardId,
+        teamId: card['team_id'] as String,
+        title: title,
+        dueAt: when?.$2,
+        startsAt: when?.$1,
+      ),
     );
   }
 
@@ -693,6 +700,56 @@ Future<DateTime?> pickDeadline(BuildContext context, {String? help, DateTime? in
     lastDate: last,
   );
   return date == null ? null : DateTime(date.year, date.month, date.day, 23, 59);
+}
+
+/// Jadwal tahap: satu tanggal (deadline) atau periode beberapa hari
+/// (mis. pendaftaran 7–14 Sep). Hasil (mulai, deadline); mulai null = satu tanggal.
+/// Null jika dibatalkan.
+Future<(DateTime?, DateTime)?> pickStageSchedule(
+  BuildContext context, {
+  required String title,
+  DateTime? start,
+  DateTime? due,
+}) async {
+  final mode = await showOptionsSheet<String>(
+    context,
+    title: title,
+    message: 'Tahap ini satu tanggal atau berlangsung beberapa hari?',
+    options: const [
+      SheetOption('range', 'Periode beberapa hari', Icons.date_range_rounded,
+          subtitle: 'Mis. pendaftaran 7–14 Sep. Tampil sebagai batang panjang.', tone: Tone.lime),
+      SheetOption('due', 'Satu tanggal', Icons.event_rounded, subtitle: 'Mis. deadline pengumpulan abstrak', tone: Tone.blue),
+    ],
+  );
+  if (mode == null || !context.mounted) return null;
+  if (mode == 'due') {
+    final picked = await pickDeadline(context, help: 'Deadline "$title"', initial: due);
+    return picked == null ? null : (null, picked);
+  }
+  final now = DateTime.now();
+  final first = DateTime(now.year - 1, now.month, now.day);
+  final last = DateTime(now.year + 2, now.month, now.day);
+  DateTimeRange? initial;
+  if (due != null && !due.isBefore(first) && !due.isAfter(last)) {
+    final s = start != null && !start.isBefore(first) && !start.isAfter(due) ? start : due;
+    initial = DateTimeRange(start: DateTime(s.year, s.month, s.day), end: DateTime(due.year, due.month, due.day));
+  }
+  final range = await showDateRangePicker(
+    context: context,
+    firstDate: first,
+    lastDate: last,
+    initialDateRange: initial,
+    helpText: 'Periode "$title"',
+    saveText: 'Simpan',
+    fieldStartLabelText: 'Mulai',
+    fieldEndLabelText: 'Selesai',
+  );
+  if (range == null) return null;
+  final s = DateTime(range.start.year, range.start.month, range.start.day);
+  final keepTime = due != null && due.year == range.end.year && due.month == range.end.month && due.day == range.end.day;
+  final e = keepTime ? due : DateTime(range.end.year, range.end.month, range.end.day, 23, 59);
+  final sameDay = s.year == e.year && s.month == e.month && s.day == e.day;
+  return (sameDay ? null : s, e);
 }
 
 /// Kartu jangkar: tahap sekarang, hitung mundur besar, progres bersegmen,
@@ -980,9 +1037,10 @@ class _StageRow extends StatelessWidget {
     final choice = await showOptionsSheet<String>(
       context,
       title: title,
-      message: due == null ? 'Belum bertanggal' : '${formatDate(due)} · ${relativeDays(due)}',
+      message: due == null ? 'Belum bertanggal' : '${formatPeriod(parseTime(stage['starts_at']), due)} · ${relativeDays(due)}',
       options: [
-        SheetOption('date', due == null ? 'Atur deadline' : 'Ubah deadline', Icons.event_rounded, tone: Tone.blue),
+        SheetOption('date', due == null ? 'Atur tanggal' : 'Ubah tanggal', Icons.date_range_rounded,
+            subtitle: 'Satu tanggal atau periode (mis. 7–14 Sep)', tone: Tone.blue),
         if (outcome != 'lolos') const SheetOption('lolos', 'Tandai lolos', Icons.check_circle_rounded, tone: Tone.lime),
         if (outcome != 'gugur') const SheetOption('gugur', 'Tandai gugur', Icons.cancel_rounded, tone: Tone.coral),
         if (outcome != null) const SheetOption('reset', 'Belum ada hasil', Icons.radio_button_unchecked_rounded),
@@ -1001,9 +1059,9 @@ class _StageRow extends StatelessWidget {
     if (choice == null || !context.mounted) return;
     switch (choice) {
       case 'date':
-        final picked = await pickDeadline(context, help: 'Deadline "$title"', initial: due);
+        final picked = await pickStageSchedule(context, title: title, start: parseTime(stage['starts_at']), due: due);
         if (picked != null && context.mounted) {
-          final ok = await runAction(context, () => taskRepo.setStageDue(id, picked));
+          final ok = await runAction(context, () => taskRepo.setStageSchedule(id, picked.$1, picked.$2));
           if (ok && context.mounted) await askReminderPermissionOnce(context);
         }
       case 'calendar':
@@ -1089,9 +1147,10 @@ class _StageRow extends StatelessWidget {
                 const SizedBox(height: 6),
                 Wrap(spacing: 6, runSpacing: 6, children: [
                   if (due != null)
-                    Tag('${formatDate(due)} · ${relativeDays(due)}', tone: outcome == null ? dueTone(due) : Tone.neutral)
+                    Tag('${formatPeriod(parseTime(stage['starts_at']), due)} · ${relativeDays(due)}',
+                        tone: outcome == null ? dueTone(due) : Tone.neutral)
                   else if (!readOnly)
-                    const Tag('Atur deadline', tone: Tone.blue, icon: Icons.event_rounded)
+                    const Tag('Atur tanggal', tone: Tone.blue, icon: Icons.event_rounded)
                   else
                     const Tag('Belum bertanggal'),
                   if (outcome != null)
@@ -1218,7 +1277,7 @@ class _PeopleSection extends StatelessWidget {
                   Padding(
                     padding: const EdgeInsets.symmetric(vertical: 8),
                     child: Row(children: [
-                      Avatar(p['display_name'] as String?, size: 40),
+                      Avatar(p['display_name'] as String?, userId: p['user_id'] as String?, size: 40),
                       const SizedBox(width: 12),
                       Expanded(
                         child: Text(p['display_name'] as String? ?? 'Pengguna',
@@ -1289,6 +1348,123 @@ class _TasksTab extends StatefulWidget {
 
 class _TasksTabState extends State<_TasksTab> {
   _TaskFilter _filter = _TaskFilter.semua;
+  final _selection = SelectionController<Map<String, dynamic>>();
+  Rows _tasks = const [];
+
+  @override
+  void dispose() {
+    _selection.dispose();
+    super.dispose();
+  }
+
+  /// Aksi untuk tugas terpilih (tahan lama sebuah tugas).
+  List<SelectAction<Map<String, dynamic>>> _bulkActions(Rows categories, Rows members) {
+    Future<bool> each(List<Map<String, dynamic>> items, Future<void> Function(String id) action, {String? success}) =>
+        runAction(context, () async {
+          for (final t in items) {
+            await action(t['id'] as String);
+          }
+        }, success: success);
+    String what(List<Map<String, dynamic>> items) => items.length == 1 ? '"${items.first['title']}"' : '${items.length} tugas';
+    return [
+      SelectAction(
+        label: 'Tandai selesai',
+        icon: Icons.check_circle_rounded,
+        tone: Tone.lime,
+        when: (items) => items.any((t) => t['done_at'] == null),
+        run: (context, items) async {
+          final open = items.where((t) => t['done_at'] == null).toList();
+          final ok = await each(open, (id) => taskRepo.setDone(id, true));
+          if (ok && context.mounted) {
+            showMessage(context, '${what(open)} selesai', actionLabel: 'Batal', onAction: () async {
+              for (final t in open) {
+                await taskRepo.setDone(t['id'] as String, false);
+              }
+            });
+          }
+          return ok;
+        },
+      ),
+      SelectAction(
+        label: 'Tandai belum selesai',
+        icon: Icons.radio_button_unchecked_rounded,
+        when: (items) => items.every((t) => t['done_at'] != null),
+        run: (context, items) => each(items, (id) => taskRepo.setDone(id, false)),
+      ),
+      SelectAction(
+        label: 'Hapus',
+        icon: Icons.delete_outline_rounded,
+        danger: true,
+        run: (context, items) async {
+          final ok = await each(items, taskRepo.softDelete);
+          if (ok && context.mounted) {
+            showMessage(context, '${what(items)} dihapus', actionLabel: 'Batal', onAction: () async {
+              for (final t in items) {
+                await taskRepo.restore(t['id'] as String);
+              }
+            });
+          }
+          return ok;
+        },
+      ),
+      SelectAction(
+        label: 'Atur penanggung jawab',
+        icon: Icons.person_rounded,
+        tone: Tone.blue,
+        run: (context, items) async {
+          final picked = await showOptionsSheet<String>(
+            context,
+            title: 'Siapa yang pegang ${what(items)}?',
+            options: [
+              for (final m in members)
+                SheetOption(m['user_id'] as String, _personLabel(m), Icons.person_rounded, tone: toneFor(m['display_name'] as String?)),
+              const SheetOption('', 'Belum ada penanggung jawab', Icons.person_off_rounded),
+            ],
+          );
+          if (picked == null || !context.mounted) return false;
+          return each(items, (id) => taskRepo.assign(id, picked.isEmpty ? null : picked));
+        },
+      ),
+      SelectAction(
+        label: 'Atur tenggat',
+        icon: Icons.schedule_rounded,
+        tone: Tone.lime,
+        run: (context, items) async {
+          final due = await pickDeadline(context, help: 'Tenggat ${what(items)}', initial: parseTime(items.first['due_at']));
+          if (due == null || !context.mounted) return false;
+          return each(items, (id) => taskRepo.setDue(id, due), success: 'Tenggat diatur ke ${formatDate(due)}');
+        },
+      ),
+      if (categories.isNotEmpty)
+        SelectAction(
+          label: 'Pindah kategori',
+          icon: Icons.folder_rounded,
+          run: (context, items) async {
+            final picked = await showOptionsSheet<String>(
+              context,
+              title: 'Pindahkan ${what(items)} ke',
+              options: [
+                for (final c in categories) SheetOption(c['id'] as String, c['name'] as String? ?? 'Kategori', Icons.folder_rounded),
+                const SheetOption('', 'Tanpa kategori', Icons.folder_off_rounded),
+              ],
+            );
+            if (picked == null || !context.mounted) return false;
+            return each(items, (id) => taskRepo.setCategory(id, picked.isEmpty ? null : picked));
+          },
+        ),
+      SelectAction(
+        label: 'Ganti judul',
+        icon: Icons.edit_rounded,
+        single: true,
+        run: (context, items) async {
+          final t = items.first;
+          final name = await askText(context, title: 'Ganti judul tugas', initial: t['title'] as String?, confirm: 'Simpan');
+          if (name == null || !context.mounted) return false;
+          return runAction(context, () => taskRepo.renameTask(t['id'] as String, name));
+        },
+      ),
+    ];
+  }
 
   /// Kategori yang tugas selesainya sedang dibuka (bawaannya tersembunyi:
   /// yang belum selesai lebih diingat dan diperhatikan, Zeigarnik Effect).
@@ -1428,6 +1604,8 @@ class _TasksTabState extends State<_TasksTab> {
           builder: (context, stages) => Live<Rows>(
             stream: () => taskRepo.watchTasks(widget.cardId),
             builder: (context, tasks) {
+              _tasks = tasks;
+              _selection.sync({for (final t in tasks) t['id'] as String: t});
               final done = tasks.where((t) => t['done_at'] != null).length;
               final openInCard = tasks.length - done;
               final groups = <String?, List<Map<String, dynamic>>>{};
@@ -1471,7 +1649,12 @@ class _TasksTabState extends State<_TasksTab> {
                 ));
               }
 
-              return Stack(children: [
+              return SelectionScope<Map<String, dynamic>>(
+                controller: _selection,
+                actions: _bulkActions(categories, members),
+                noun: 'tugas',
+                all: () => {for (final t in _tasks.where(_passes)) t['id'] as String: t},
+                child: Stack(children: [
                 ListView(
                   padding: const EdgeInsets.fromLTRB(0, 10, 0, 110),
                   children: [
@@ -1527,7 +1710,8 @@ class _TasksTabState extends State<_TasksTab> {
                       ),
                     ),
                   ),
-              ]);
+              ]),
+              );
             },
           ),
         ),
@@ -1618,7 +1802,14 @@ class _TasksTabState extends State<_TasksTab> {
     final needs = asInt(t['requires_attachment']) == 1;
     final due = parseTime(t['due_at']);
     final assignee = t['assignee_name'] as String?;
-    return TaskRow(
+    return Selectable<Map<String, dynamic>>(
+      controller: _selection,
+      id: t['id'] as String,
+      item: t,
+      enabled: !widget.readOnly,
+      row: true,
+      radius: 18,
+      child: TaskRow(
       title: t['title'] as String? ?? '',
       done: done,
       needsAttachment: needs,
@@ -1636,7 +1827,7 @@ class _TasksTabState extends State<_TasksTab> {
       meta: [
         if (t['assignee_id'] != null)
           Row(mainAxisSize: MainAxisSize.min, children: [
-            Avatar(assignee, size: 20),
+            Avatar(assignee, userId: t['assignee_id'] as String?, size: 20),
             const SizedBox(width: 6),
             Text(
               t['assignee_id'] == currentUserId ? 'Kamu' : (assignee ?? 'Pengguna'),
@@ -1650,6 +1841,7 @@ class _TasksTabState extends State<_TasksTab> {
         if (needs && done) const Tag('Terlampir', tone: Tone.lime, icon: Icons.check_rounded),
         if (t['review_requested_at'] != null) const Tag('Minta review', tone: Tone.lavender, icon: Icons.rate_review_rounded),
       ],
+      ),
     );
   }
 }
@@ -2128,7 +2320,7 @@ class _NoteBubble extends StatelessWidget {
         onLongPress: onMore,
         child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
           Row(children: [
-            Avatar(note['author_name'] as String?, size: 24),
+            Avatar(note['author_name'] as String?, userId: note['author_id'] as String?, size: 24),
             const SizedBox(width: 8),
             Expanded(
               child: Text(

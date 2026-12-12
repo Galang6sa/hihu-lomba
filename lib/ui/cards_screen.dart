@@ -2,10 +2,12 @@ import 'package:flutter/material.dart';
 
 import '../data/repositories.dart';
 import '../domain/labels.dart';
+import 'bulk_actions.dart';
 import 'flows.dart';
 import 'kit.dart';
 import 'mascot.dart';
 import 'parts.dart';
+import 'selection.dart';
 import 'theme.dart';
 import 'widgets.dart';
 
@@ -48,10 +50,32 @@ const _statusOrder = ['berjalan', 'persiapan', 'diincar'];
 
 class _CardsScreenState extends State<CardsScreen> {
   _Filter _filter = _Filter.aktif;
+  final _selection = SelectionController<Rec>();
+  final _actions = lombaActions();
+  Rows _visible = const [];
+
+  @override
+  void dispose() {
+    _selection.dispose();
+    super.dispose();
+  }
+
+  Widget _card(Map<String, dynamic> c) => Selectable<Rec>(
+        controller: _selection,
+        id: c['id'] as String,
+        item: c,
+        radius: 28,
+        child: CompetitionCard(card: c, onTap: () => openCard(context, c['id'] as String)),
+      );
 
   @override
   Widget build(BuildContext context) {
-    return SafeArea(
+    return SelectionScope<Rec>(
+      controller: _selection,
+      actions: _actions,
+      noun: 'lomba',
+      all: () => {for (final c in _visible) c['id'] as String: c},
+      child: SafeArea(
       bottom: false,
       child: AppearScope(
         child: Live<Rows>(
@@ -60,6 +84,8 @@ class _CardsScreenState extends State<CardsScreen> {
             final active = all.where((c) => _matches(c, _Filter.aktif)).length;
             final teams = all.map((c) => c['team_id']).toSet().length;
             final list = all.where((c) => _matches(c, _filter)).toList();
+            _visible = list;
+            _selection.sync({for (final c in all) c['id'] as String: c});
             final children = <Widget>[];
             if (_filter == _Filter.aktif) {
               // Dikelompokkan per status, berjalan di atas.
@@ -71,7 +97,7 @@ class _CardsScreenState extends State<CardsScreen> {
                 for (final c in group) {
                   children.add(Padding(
                     padding: const EdgeInsets.only(bottom: 10),
-                    child: Appear(index: children.length, child: CompetitionCard(card: c, onTap: () => openCard(context, c['id'] as String))),
+                    child: Appear(index: children.length, child: _card(c)),
                   ));
                 }
               }
@@ -80,7 +106,7 @@ class _CardsScreenState extends State<CardsScreen> {
               for (final c in list) {
                 children.add(Padding(
                   padding: const EdgeInsets.only(bottom: 10),
-                  child: Appear(index: children.length, child: CompetitionCard(card: c, onTap: () => openCard(context, c['id'] as String))),
+                  child: Appear(index: children.length, child: _card(c)),
                 ));
               }
             }
@@ -94,7 +120,7 @@ class _CardsScreenState extends State<CardsScreen> {
                     index: 0,
                     child: ScreenTitle(
                       'Lomba',
-                      subtitle: all.isEmpty ? 'Belum ada lomba' : '$active aktif dari $teams tim',
+                      subtitle: all.isEmpty ? 'Belum ada lomba' : '$active aktif dari $teams tim · tahan lama untuk memilih',
                     ),
                   ),
                 ),
@@ -106,7 +132,10 @@ class _CardsScreenState extends State<CardsScreen> {
                         label: _filterLabels[f]!,
                         count: all.where((c) => _matches(c, f)).length,
                         selected: _filter == f,
-                        onTap: () => setState(() => _filter = f),
+                        onTap: () {
+                          _selection.clear();
+                          setState(() => _filter = f);
+                        },
                       ),
                   ]),
                 Padding(
@@ -147,6 +176,7 @@ class _CardsScreenState extends State<CardsScreen> {
             );
           },
         ),
+      ),
       ),
     );
   }

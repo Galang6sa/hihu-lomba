@@ -13,6 +13,7 @@ import 'gallery.dart';
 import 'kit.dart';
 import 'mascot.dart';
 import 'parts.dart';
+import 'selection.dart';
 import 'theme.dart';
 import 'widgets.dart';
 
@@ -166,7 +167,7 @@ class _FolderTile extends StatelessWidget {
 // Layar folder
 // ---------------------------------------------------------------------------
 
-class FolderScreen extends StatelessWidget {
+class FolderScreen extends StatefulWidget {
   const FolderScreen({super.key, required this.cardId, required this.teamId, this.folderId, required this.readOnly});
 
   final String cardId;
@@ -177,15 +178,116 @@ class FolderScreen extends StatelessWidget {
   final bool readOnly;
 
   @override
+  State<FolderScreen> createState() => _FolderScreenState();
+}
+
+class _FolderScreenState extends State<FolderScreen> {
+  String get cardId => widget.cardId;
+  String get teamId => widget.teamId;
+  String? get folderId => widget.folderId;
+  bool get readOnly => widget.readOnly;
+
+  final _selection = SelectionController<Map<String, dynamic>>();
+  late final _actions = _fileActions();
+  Rows _files = const [];
+
+  @override
+  void dispose() {
+    _selection.dispose();
+    super.dispose();
+  }
+
+  List<SelectAction<Map<String, dynamic>>> _fileActions() {
+    String what(List<Map<String, dynamic>> items) => items.length == 1 ? '"${items.first['title']}"' : '${items.length} berkas';
+    return [
+      if (!readOnly)
+        SelectAction(
+          label: 'Pindahkan ke folder',
+          icon: Icons.drive_file_move_rounded,
+          tone: Tone.blue,
+          run: (context, items) async {
+            final target = await pickFolder(context, cardId: cardId, title: 'Pindahkan ${what(items)} ke');
+            if (target == null || !context.mounted) return false;
+            return runAction(context, () async {
+              for (final f in items) {
+                await folderRepo.moveFile(f['id'] as String, target.isEmpty ? null : target);
+              }
+            }, success: '${what(items)} dipindahkan');
+          },
+        ),
+      SelectAction(
+        label: 'Simpan offline',
+        icon: Icons.download_for_offline_rounded,
+        tone: Tone.lime,
+        when: (items) => items.any((f) => f['kind'] == 'upload' && f['local_path'] == null),
+        run: (context, items) async {
+          for (final f in items.where((f) => f['kind'] == 'upload' && f['local_path'] == null)) {
+            if (!context.mounted) break;
+            await saveOffline(context, f);
+          }
+          return true;
+        },
+      ),
+      if (!readOnly)
+        SelectAction(
+          label: 'Hapus',
+          icon: Icons.delete_outline_rounded,
+          danger: true,
+          run: (context, items) async {
+            final ok = await confirmDialog(
+              context,
+              title: 'Hapus ${what(items)}?',
+              message: 'Berkas unggahan dihapus untuk semua anggota tim; link dihapus dari lomba.',
+              confirm: 'Hapus',
+            );
+            if (!ok || !context.mounted) return false;
+            return runAction(context, () async {
+              for (final f in items) {
+                await fileRepo.delete(f);
+              }
+            }, success: '${what(items)} dihapus');
+          },
+        ),
+      SelectAction(
+        label: 'Hapus salinan offline',
+        icon: Icons.cloud_off_rounded,
+        when: (items) => items.every((f) => f['local_path'] != null),
+        run: (context, items) => runAction(context, () async {
+          for (final f in items) {
+            await offlineFiles.remove(f['id'] as String);
+          }
+        }, success: 'Salinan offline dihapus'),
+      ),
+      SelectAction(
+        label: 'Buka',
+        icon: Icons.open_in_new_rounded,
+        single: true,
+        run: (context, items) async {
+          await openLombaFile(context, items.first);
+          return true;
+        },
+      ),
+    ];
+  }
+
+  @override
   Widget build(BuildContext context) {
     final hc = context.hc;
     return Scaffold(
-      body: SafeArea(
+      body: SelectionScope<Map<String, dynamic>>(
+        controller: _selection,
+        actions: _actions,
+        noun: 'berkas',
+        all: () => {for (final f in _files) f['id'] as String: f},
+        child: SafeArea(
         child: Live<Rows>(
           stream: () => folderRepo.watchChildren(cardId, folderId),
           builder: (context, folders) => Live<Rows>(
             stream: () => folderRepo.watchFiles(cardId, folderId),
-            builder: (context, files) => ListView(
+            builder: (context, files) {
+              _files = files;
+              _selection.sync({for (final f in files) f['id'] as String: f});
+              return ListView(
               padding: const EdgeInsets.fromLTRB(hPage, 4, hPage, 40),
               children: [
                 Row(children: [
@@ -263,12 +365,24 @@ class FolderScreen extends StatelessWidget {
                   if (folders.isNotEmpty) const SizedBox(height: 6),
                   FlatCard(
                     padding: const EdgeInsets.all(6),
-                    child: Column(children: [for (final f in files) FileRow(file: f, readOnly: readOnly)]),
+                    child: Column(children: [
+                      for (final f in files)
+                        Selectable<Map<String, dynamic>>(
+                          controller: _selection,
+                          id: f['id'] as String,
+                          item: f,
+                          row: true,
+                          radius: 18,
+                          child: FileRow(file: f, readOnly: readOnly, selectable: true),
+                        ),
+                    ]),
                   ),
                 ],
               ],
-            ),
+            );
+            },
           ),
+        ),
         ),
       ),
     );
@@ -355,10 +469,13 @@ class _Breadcrumb extends StatelessWidget {
 // ---------------------------------------------------------------------------
 
 class FileRow extends StatelessWidget {
-  const FileRow({super.key, required this.file, required this.readOnly});
+  const FileRow({super.key, required this.file, required this.readOnly, this.selectable = false});
 
   final Map<String, dynamic> file;
   final bool readOnly;
+
+  /// Tahan lama dipakai untuk memilih (mode pilih), bukan membuka pilihan.
+  final bool selectable;
 
   @override
   Widget build(BuildContext context) {
@@ -372,7 +489,7 @@ class FileRow extends StatelessWidget {
     ].join(' · ');
     return Pressable(
       onTap: () => openLombaFile(context, file),
-      onLongPress: () => _fileOptions(context, file, readOnly),
+      onLongPress: selectable ? null : () => _fileOptions(context, file, readOnly),
       semanticLabel: 'Buka ${file['title']}',
       child: Padding(
         padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 6),

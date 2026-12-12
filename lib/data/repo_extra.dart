@@ -166,7 +166,7 @@ class LombaExtras {
   Future<void> setupNewLomba({
     required String cardId,
     required String teamId,
-    required List<(String, DateTime?)> stages,
+    required List<ImportedStage> stages,
     Map<String, Object?> fields = const {},
     GuidebookImport? imported,
     Map<String, String> assignments = const {},
@@ -175,12 +175,12 @@ class LombaExtras {
     await db.writeTransaction((tx) async {
       await tx.execute('DELETE FROM card_stages WHERE card_id = ?', [cardId]);
       for (var i = 0; i < stages.length; i++) {
-        final (title, due) = stages[i];
-        if (title.trim().isEmpty) continue;
+        final s = stages[i];
+        if (s.title.trim().isEmpty) continue;
         await tx.execute('''
-          INSERT INTO card_stages (id, card_id, team_id, title, due_at, position, created_at, updated_at)
-          VALUES (uuid(), ?, ?, ?, ?, ?, ?, ?)
-        ''', [cardId, teamId, title.trim(), due?.toUtc().toIso8601String(), i, now, now]);
+          INSERT INTO card_stages (id, card_id, team_id, title, starts_at, due_at, position, created_at, updated_at)
+          VALUES (uuid(), ?, ?, ?, ?, ?, ?, ?, ?)
+        ''', [cardId, teamId, s.title.trim(), s.start?.toUtc().toIso8601String(), s.due?.toUtc().toIso8601String(), i, now, now]);
       }
     });
     if (fields.isNotEmpty) await cardRepo.updateFields(cardId, fields);
@@ -325,16 +325,18 @@ class LombaExtras {
         var position = (await tx.get('SELECT COALESCE(MAX(position), -1) + 1 AS p FROM card_stages WHERE card_id = ?', [cardId]))['p'] as int? ?? 0;
         for (final s in data.stages) {
           final due = s.due?.toUtc().toIso8601String();
+          final start = s.start?.toUtc().toIso8601String();
           final match = existing.where((e) => (e['title'] as String? ?? '').toLowerCase() == s.title.toLowerCase());
           if (match.isNotEmpty) {
             if (due != null) {
-              await tx.execute('UPDATE card_stages SET due_at = ?, updated_at = ? WHERE id = ?', [due, now, match.first['id']]);
+              await tx.execute('UPDATE card_stages SET starts_at = ?, due_at = ?, updated_at = ? WHERE id = ?',
+                  [start, due, now, match.first['id']]);
             }
           } else {
             await tx.execute('''
-              INSERT INTO card_stages (id, card_id, team_id, title, due_at, position, created_at, updated_at)
-              VALUES (uuid(), ?, ?, ?, ?, ?, ?, ?)
-            ''', [cardId, teamId, s.title, due, position++, now, now]);
+              INSERT INTO card_stages (id, card_id, team_id, title, starts_at, due_at, position, created_at, updated_at)
+              VALUES (uuid(), ?, ?, ?, ?, ?, ?, ?, ?)
+            ''', [cardId, teamId, s.title, start, due, position++, now, now]);
           }
         }
       }
@@ -485,7 +487,7 @@ class TimelineRepository {
   /// (tahapnya) ditambah tugasku.
   Stream<Rows> watch({String? cardId}) => _watch('''
     SELECT * FROM (
-      SELECT 'tahap' AS type, s.id, s.card_id, c.title AS card_title, s.title, NULL AS starts_at, s.due_at,
+      SELECT 'tahap' AS type, s.id, s.card_id, c.title AS card_title, s.title, s.starts_at, s.due_at,
              NULL AS done_at, s.outcome, NULL AS assignee_name, s.position AS position, s.created_at
       FROM card_stages s JOIN cards c ON c.id = s.card_id
       WHERE c.deleted_at IS NULL AND s.due_at IS NOT NULL

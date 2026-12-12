@@ -43,7 +43,9 @@ String _cardSummarySql(String where) => '''
            ORDER BY s.position, s.due_at LIMIT 1) AS next_stage,
          (SELECT s.due_at FROM card_stages s WHERE s.card_id = c.id AND s.outcome IS NULL
            ORDER BY s.position, s.due_at LIMIT 1) AS next_due,
-         EXISTS (SELECT 1 FROM card_pins p WHERE p.card_id = c.id AND p.user_id = ?1) AS pinned
+         EXISTS (SELECT 1 FROM card_pins p WHERE p.card_id = c.id AND p.user_id = ?1) AS pinned,
+         EXISTS (SELECT 1 FROM team_members m WHERE m.team_id = c.team_id AND m.user_id = ?1
+                   AND m.status = 'aktif' AND m.role = 'ketua') AS i_lead
   FROM cards c
   LEFT JOIN teams t ON t.id = c.team_id
   WHERE c.deleted_at IS NULL AND ($where)
@@ -71,7 +73,7 @@ class TeamRepository {
 
   /// Tim milikku beserta jumlah lomba aktif, prestasi, dan nama anggota.
   Stream<Rows> watchMyTeamsSummary() => _watch('''
-    SELECT t.id, t.name, t.join_code, m.role,
+    SELECT t.id, t.name, t.join_code, t.logo_data, m.role,
            (SELECT COUNT(*) FROM cards c
              WHERE c.team_id = t.id AND c.deleted_at IS NULL AND c.archived_at IS NULL
                AND c.status != 'selesai') AS active_cards,
@@ -137,6 +139,15 @@ class TeamRepository {
 
   Future<String> regenerateJoinCode(String teamId) async =>
       await supabase.rpc('regenerate_join_code', params: {'p_team_id': teamId}) as String;
+
+  /// Membubarkan tim beserta seluruh isinya. Hanya ketua; [confirmName] harus
+  /// sama dengan nama tim (dicek juga di server).
+  Future<void> disband(String teamId, String confirmName) =>
+      supabase.rpc('disband_team', params: {'p_team_id': teamId, 'p_confirm': confirmName.trim()});
+
+  /// Ganti nama tim (ketua). Lewat database lokal, jadi jalan offline.
+  Future<void> rename(String teamId, String name) =>
+      db.execute('UPDATE teams SET name = ?, updated_at = ? WHERE id = ?', [name.trim(), nowIso(), teamId]);
 }
 
 // ---------------------------------------------------------------------------
@@ -383,18 +394,24 @@ class TaskRepository {
       'UPDATE card_stages SET due_at = ?, updated_at = ? WHERE id = ?',
       [dueAt?.toUtc().toIso8601String(), nowIso(), stageId]);
 
+  /// Jadwal tahap: [start] null = satu tanggal saja.
+  Future<void> setStageSchedule(String stageId, DateTime? start, DateTime? dueAt) => db.execute(
+      'UPDATE card_stages SET starts_at = ?, due_at = ?, updated_at = ? WHERE id = ?',
+      [start?.toUtc().toIso8601String(), dueAt?.toUtc().toIso8601String(), nowIso(), stageId]);
+
   Future<void> addStage({
     required String cardId,
     required String teamId,
     required String title,
     DateTime? dueAt,
+    DateTime? startsAt,
   }) async {
     final now = nowIso();
     await db.execute('''
-      INSERT INTO card_stages (id, card_id, team_id, title, due_at, position, created_at, updated_at)
-      VALUES (uuid(), ?, ?, ?, ?,
+      INSERT INTO card_stages (id, card_id, team_id, title, starts_at, due_at, position, created_at, updated_at)
+      VALUES (uuid(), ?, ?, ?, ?, ?,
               (SELECT COALESCE(MAX(position), -1) + 1 FROM card_stages WHERE card_id = ?), ?, ?)
-    ''', [cardId, teamId, title.trim(), dueAt?.toUtc().toIso8601String(), cardId, now, now]);
+    ''', [cardId, teamId, title.trim(), startsAt?.toUtc().toIso8601String(), dueAt?.toUtc().toIso8601String(), cardId, now, now]);
   }
 
   Future<void> setStageOutcome(String stageId, String? outcome) => db.execute(
@@ -824,6 +841,21 @@ class AccountRepository {
     final userId = _requireUser();
     return db.execute('UPDATE profiles SET display_name = ?, updated_at = ? WHERE id = ?', [name.trim(), nowIso(), userId]);
   }
+
+  /// Foto profil: [photo] = JPEG base64 dari galeri, [preset] = "semi:lime"
+  /// (karakter) atau "inisial:nama". Keduanya null = foto akun Google (jika ada).
+  Future<void> setAvatar({String? photo, String? preset}) {
+    final userId = _requireUser();
+    return db.execute('UPDATE profiles SET avatar_data = ?, avatar_preset = ?, updated_at = ? WHERE id = ?',
+        [photo, preset, nowIso(), userId]);
+  }
+
+  /// Semua profil yang tersinkron (aku, rekan setim, tamu) untuk foto profil.
+  Stream<Rows> watchAvatars() =>
+      _watch('SELECT id, display_name, avatar_url, avatar_data, avatar_preset FROM profiles');
+
+  Stream<Rows> watchMyProfile() => _watch(
+      'SELECT id, display_name, avatar_url, avatar_data, avatar_preset FROM profiles WHERE id = ?', [currentUserId]);
 
   /// Lomba juara dan finalis dari semua timku.
   Stream<Rows> watchAchievements() => _watch('''

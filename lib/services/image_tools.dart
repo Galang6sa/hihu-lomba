@@ -40,6 +40,26 @@ Future<String?> makeLogo(Uint8List bytes) async {
   return text.length > 110000 ? null : text;
 }
 
+/// Foto profil: dipotong persegi di tengah, 256 px, JPEG, base64 (maks. ±60 KB).
+Future<String?> makeAvatar(Uint8List bytes) async {
+  final raw = await _decode(bytes, 512);
+  if (raw == null) return null;
+  final (rgba, width, height) = raw;
+  final encoded = await Isolate.run(() {
+    final image = img.Image.fromBytes(width: width, height: height, bytes: rgba.buffer, numChannels: 4, order: img.ChannelOrder.rgba);
+    final side = math.min(width, height);
+    final square = img.copyCrop(image, x: (width - side) ~/ 2, y: (height - side) ~/ 2, width: side, height: side);
+    final small = side > 256 ? img.copyResize(square, width: 256, height: 256, interpolation: img.Interpolation.average) : square;
+    for (final q in const [82, 70, 58]) {
+      final jpg = img.encodeJpg(small, quality: q);
+      if (jpg.length < 60000) return jpg;
+    }
+    return img.encodeJpg(small, quality: 45);
+  });
+  final text = base64Encode(encoded);
+  return text.length > 90000 ? null : text;
+}
+
 Future<(Uint8List, int, int)?> _decode(Uint8List bytes, int maxSide) async {
   try {
     final buffer = await ui.ImmutableBuffer.fromUint8List(bytes);

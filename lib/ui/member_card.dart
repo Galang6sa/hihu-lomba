@@ -29,7 +29,7 @@ Future<void> showMemberCard(BuildContext context, {required String userId, Strin
                 ),
               );
           return SheetBody(
-            leading: _Photo(url: m['avatar_url'] as String?, name: name),
+            leading: Avatar(name, userId: userId, size: 84),
             title: me ? '$name (kamu)' : name,
             message: role == null ? null : (role == 'ketua' ? 'Ketua tim' : 'Anggota tim'),
             children: [
@@ -72,25 +72,3 @@ Future<void> showMemberCard(BuildContext context, {required String userId, Strin
         },
       ),
     );
-
-class _Photo extends StatelessWidget {
-  const _Photo({required this.url, required this.name});
-
-  final String? url;
-  final String name;
-
-  @override
-  Widget build(BuildContext context) {
-    final u = url;
-    if (u == null || u.isEmpty) return Avatar(name, size: 84);
-    return ClipOval(
-      child: Image.network(
-        u,
-        width: 84,
-        height: 84,
-        fit: BoxFit.cover,
-        errorBuilder: (_, __, ___) => Avatar(name, size: 84),
-      ),
-    );
-  }
-}

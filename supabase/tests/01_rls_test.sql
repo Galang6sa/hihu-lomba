@@ -451,6 +451,54 @@ select tes.expect_error('select public.purge_deleted_cards()', '42501',
   'pembersihan tempat sampah tidak bisa dipanggil dari app');
 
 -- ------------------------------------------------------------------
+-- Periode tahap, foto profil, bubarkan tim
+-- ------------------------------------------------------------------
+reset role; select set_config('request.jwt.claim.sub', :'userB', false) as _ \gset
+set role authenticated;
+update public.card_stages set starts_at = now() - interval '3 days' where id = :'stage1';
+select tes.check((select starts_at is not null from public.card_stages where id = :'stage1'), 'anggota bisa mengatur tanggal mulai tahap');
+
+update public.profiles set avatar_preset = 'semi:lime' where id = :'userB';
+select tes.check((select avatar_preset = 'semi:lime' from public.profiles where id = :'userB'), 'foto profil karakter tersimpan');
+select tes.expect_error(format('update public.profiles set avatar_preset = %L where id = %L', 'bukan format', :'userB'), '23514',
+  'kode karakter foto profil yang aneh ditolak');
+select tes.expect_error(format('update public.profiles set avatar_data = repeat(%L, 90001) where id = %L', 'a', :'userB'), '23514',
+  'foto profil terlalu besar ditolak');
+update public.profiles set avatar_preset = 'koko:blue' where id = :'userA';
+reset role;
+select tes.check((select avatar_preset is null from public.profiles where id = :'userA'), 'foto profil orang lain tidak bisa diubah');
+
+select set_config('request.jwt.claim.sub', :'userB', false) as _ \gset
+set role authenticated;
+select tes.expect_error(format('select public.disband_team(%L, %L)', :'team', 'Tim Hihu'), '42501',
+  'anggota biasa tidak bisa membubarkan tim');
+
+-- D membuat tim sendiri lalu membubarkannya.
+reset role; select set_config('request.jwt.claim.sub', :'userD', false) as _ \gset
+set role authenticated;
+select public.create_team('Tim Sementara') as team_tmp \gset
+reset role;
+insert into public.cards (id, team_id, title) values
+  ('c9000000-0000-4000-8000-000000000009', :'team_tmp', 'Lomba sementara');
+insert into public.card_stages (card_id, team_id, title, due_at) values
+  ('c9000000-0000-4000-8000-000000000009', :'team_tmp', 'Pendaftaran', now() + interval '3 days');
+insert into public.tasks (card_id, team_id, title, created_by) values
+  ('c9000000-0000-4000-8000-000000000009', :'team_tmp', 'Isi formulir', :'userD');
+insert into public.files (card_id, team_id, title, kind, storage_path) values
+  ('c9000000-0000-4000-8000-000000000009', :'team_tmp', 'Poster', 'upload', 'tmp/poster.png');
+select set_config('request.jwt.claim.sub', :'userD', false) as _ \gset
+set role authenticated;
+select tes.expect_error(format('select public.disband_team(%L, %L)', :'team_tmp', 'Tim Lain'), '22023',
+  'membubarkan tim butuh nama tim yang benar');
+select public.disband_team(:'team_tmp', 'tim sementara') as _ \gset
+reset role;
+select tes.check((select count(*) from public.teams where id = :'team_tmp') = 0, 'ketua bisa membubarkan tim');
+select tes.check((select count(*) from public.cards where team_id = :'team_tmp') = 0, 'lomba tim yang dibubarkan ikut terhapus');
+select tes.check((select count(*) from public.tasks where team_id = :'team_tmp') = 0, 'tugas tim yang dibubarkan ikut terhapus');
+select tes.check((select count(*) from public.storage_cleanup where path = 'tmp/poster.png') = 1,
+  'berkas tim yang dibubarkan masuk antrean pembersihan');
+
+-- ------------------------------------------------------------------
 -- Folder berkas, mention, hapus akun
 -- ------------------------------------------------------------------
 reset role; select set_config('request.jwt.claim.sub', :'userB', false) as _ \gset

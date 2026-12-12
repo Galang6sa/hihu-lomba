@@ -1,5 +1,9 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <color name="ic_launcher_background">#D2FC59</color>
+    <color name="ic_launcher_semi_background">#D2FC59</color>
+    <color name="ic_launcher_heksa_background">#17161B</color>
+    <color name="ic_launcher_koko_background">#3760F9</color>
+    <color name="ic_launcher_trio_background">#17161B</color>
     <color name="hihu_paper">#F3F3F7</color>
 </resources>

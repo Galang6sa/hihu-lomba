@@ -14,6 +14,7 @@ pratinjau, dan ikon selalu sama:
   * docs/gambar/maskot.png       (semua pose ketiga maskot)
   * docs/gambar/trio.png         (contoh tampil bersama)
   * docs/gambar/ikon.png, opsi-ikon.png
+  * assets/ikon/*.png              (pratinjau ikon pilihan di Akun > Ikon app)
 
 Jalankan:  python3 tool/mascot.py   (butuh: pip install cairocffi)
 
@@ -969,39 +970,67 @@ def render_previews():
     print("tulis docs/gambar/maskot.png, trio.png, ikon.png, opsi-ikon.png")
 
 
-def render_launcher(key: str):
+ICON_KEYS = ("semi", "heksa", "koko", "trio")
+
+
+def _launcher_set(key: str, base: str):
+    """Satu set ikon launcher bernama [base] (mis. ic_launcher atau ic_launcher_koko)."""
     import cairocffi as cairo
     res = ROOT / "assets/launcher/res"
     for name, f in {"mdpi": 1, "hdpi": 1.5, "xhdpi": 2, "xxhdpi": 3, "xxxhdpi": 4}.items():
         d = res / f"mipmap-{name}"
         d.mkdir(parents=True, exist_ok=True)
-        icon_png(key, int(48 * f)).write_to_png(str(d / "ic_launcher.png"))
+        icon_png(key, int(48 * f)).write_to_png(str(d / f"{base}.png"))
         n = int(108 * f)
-        for fname, mono in (("ic_launcher_foreground.png", False), ("ic_launcher_monochrome.png", True)):
+        for suffix, mono in (("foreground", False), ("monochrome", True)):
             surf = cairo.ImageSurface(cairo.FORMAT_ARGB32, n, n)
             ctx = cairo.Context(surf)
             ctx.rectangle(0, 0, n, n)
             ctx.clip()
             ctx.translate(n * 0.12, n * 0.12)
             icon_foreground(ctx, key, n * 0.76, mono=mono)
-            surf.write_to_png(str(d / fname))
+            surf.write_to_png(str(d / f"{base}_{suffix}.png"))
     anydpi = res / "mipmap-anydpi-v26"
     anydpi.mkdir(parents=True, exist_ok=True)
-    (anydpi / "ic_launcher.xml").write_text(
+    (anydpi / f"{base}.xml").write_text(
         '<?xml version="1.0" encoding="utf-8"?>\n'
         '<adaptive-icon xmlns:android="http://schemas.android.com/apk/res/android">\n'
-        '    <background android:drawable="@color/ic_launcher_background" />\n'
-        '    <foreground android:drawable="@mipmap/ic_launcher_foreground" />\n'
-        '    <monochrome android:drawable="@mipmap/ic_launcher_monochrome" />\n'
+        f'    <background android:drawable="@color/{base}_background" />\n'
+        f'    <foreground android:drawable="@mipmap/{base}_foreground" />\n'
+        f'    <monochrome android:drawable="@mipmap/{base}_monochrome" />\n'
         '</adaptive-icon>\n', encoding="utf-8")
+
+
+def render_launcher(key: str):
+    """Ikon utama ([key]) + empat ikon pilihan untuk Akun > Ikon app.
+
+    Ikon pilihan dipasang sebagai <activity-alias> oleh tool/patch_android.py;
+    yang aktif bawaan adalah [key]. Pratinjaunya juga ditulis ke assets/ikon/
+    supaya bisa ditampilkan di app.
+    """
+    res = ROOT / "assets/launcher/res"
+    _launcher_set(key, "ic_launcher")
+    for k in ICON_KEYS:
+        _launcher_set(k, f"ic_launcher_{k}")
     values = res / "values"
     values.mkdir(parents=True, exist_ok=True)
+    colors = "".join(f'    <color name="ic_launcher_{k}_background">{icon_bg(k)}</color>\n' for k in ICON_KEYS)
     (values / "hihu_colors.xml").write_text(
         '<?xml version="1.0" encoding="utf-8"?>\n<resources>\n'
         f'    <color name="ic_launcher_background">{icon_bg(key)}</color>\n'
+        f'{colors}'
         '    <color name="hihu_paper">#F3F3F7</color>\n'
         '</resources>\n', encoding="utf-8")
-    print("tulis assets/launcher/res/*", f"(ikon: {key})")
+    (values / "hihu_icon.xml").write_text(
+        '<?xml version="1.0" encoding="utf-8"?>\n<resources>\n'
+        f'    <!-- Ikon bawaan (IKON_APP di tool/mascot.py) -->\n'
+        f'    <string name="hihu_icon_default" translatable="false">{key}</string>\n'
+        '</resources>\n', encoding="utf-8")
+    preview = ROOT / "assets/ikon"
+    preview.mkdir(parents=True, exist_ok=True)
+    for k in ICON_KEYS:
+        icon_png(k, 192).write_to_png(str(preview / f"{k}.png"))
+    print("tulis assets/launcher/res/* dan assets/ikon/*", f"(ikon bawaan: {key})")
 
 
 if __name__ == "__main__":

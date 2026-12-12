@@ -54,3 +54,13 @@ String relativeDays(DateTime due, {DateTime? now}) {
 }
 
 DateTime _dateOnly(DateTime t) => DateTime(t.year, t.month, t.day);
+
+/// "7–14 Sep 2026", "28 Sep – 3 Okt 2026", atau "12 Des 2025 – 4 Jan 2026".
+/// Tanpa [start] (atau di hari yang sama) sama dengan [formatDate].
+String formatPeriod(DateTime? start, DateTime? due) {
+  if (due == null) return formatDate(start);
+  if (start == null || _dateOnly(start) == _dateOnly(due)) return formatDate(due);
+  if (start.year != due.year) return '${formatDate(start)} – ${formatDate(due)}';
+  if (start.month != due.month) return '${start.day} ${_months[start.month - 1]} – ${formatDate(due)}';
+  return '${start.day}–${formatDate(due)}';
+}

@@ -309,11 +309,14 @@ class _CreateTeamStepperState extends State<CreateTeamStepper> {
 // ---------------------------------------------------------------------------
 
 class NewLombaStepper extends StatefulWidget {
-  const NewLombaStepper({super.key, required this.teams, this.teamId});
+  const NewLombaStepper({super.key, required this.teams, this.teamId, this.withImport = false});
 
   /// Tim yang bisa dipilih (anggota aktif).
   final Rows teams;
   final String? teamId;
+
+  /// Langsung membuka bedah guidebook dengan AI.
+  final bool withImport;
 
   @override
   State<NewLombaStepper> createState() => _NewLombaStepperState();
@@ -329,7 +332,7 @@ class _NewLombaStepperState extends State<NewLombaStepper> {
   late String? _teamId = widget.teamId ?? (widget.teams.length == 1 ? widget.teams.first['id'] as String : null);
   String _kind = 'karya_tulis';
   GuidebookImport? _imported;
-  List<(String, DateTime?)> _stages = templateFor('karya_tulis').stages.map((s) => (s, null as DateTime?)).toList();
+  List<ImportedStage> _stages = templateFor('karya_tulis').stages.map((s) => ImportedStage(s, null)).toList();
   final Map<String, String> _assign = {};
   bool _busy = false;
 
@@ -337,6 +340,7 @@ class _NewLombaStepperState extends State<NewLombaStepper> {
   void initState() {
     super.initState();
     _title.addListener(() => setState(() {}));
+    if (widget.withImport) WidgetsBinding.instance.addPostFrameCallback((_) => _importGuidebook());
   }
 
   @override
@@ -352,7 +356,7 @@ class _NewLombaStepperState extends State<NewLombaStepper> {
     setState(() {
       _kind = kind;
       if (_imported == null || _imported!.stages.isEmpty) {
-        _stages = templateFor(kind).stages.map((s) => (s, null as DateTime?)).toList();
+        _stages = templateFor(kind).stages.map((s) => ImportedStage(s, null)).toList();
       }
     });
   }
@@ -370,8 +374,8 @@ class _NewLombaStepperState extends State<NewLombaStepper> {
       if ((result.organizer ?? '').isNotEmpty) _organizer.text = result.organizer!;
       if ((result.guidebookUrl ?? '').isNotEmpty) _link.text = result.guidebookUrl!;
       _stages = result.stages.isNotEmpty
-          ? result.stages.map((s) => (s.title, s.due)).toList()
-          : templateFor(_kind).stages.map((s) => (s, null as DateTime?)).toList();
+          ? List.of(result.stages)
+          : templateFor(_kind).stages.map((s) => ImportedStage(s, null)).toList();
       _step = 1;
     });
     showMessage(context, 'Terisi dari guidebook. Cek lagi tiap langkah.');
@@ -541,7 +545,7 @@ class _NewLombaStepperState extends State<NewLombaStepper> {
       step: 2,
       total: _total,
       title: 'Tahapan',
-      subtitle: 'Isi tanggal dari guidebook supaya pengingat dan timeline jalan. Yang belum tahu boleh dikosongkan.',
+      subtitle: 'Isi tanggal dari guidebook supaya pengingat dan timeline jalan. Tahap bisa satu tanggal atau periode (mis. 7–14 Sep). Yang belum tahu boleh dikosongkan.',
       mascot: const Mascot(Pose.mikir, who: Cast.heksa, size: 76),
       nextLabel: 'Lanjut',
       onBack: _back,
@@ -564,20 +568,27 @@ class _NewLombaStepperState extends State<NewLombaStepper> {
                 const SizedBox(width: 10),
                 Expanded(
                   child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                    Text(_stages[i].$1, style: context.tt.titleSmall),
+                    Text(_stages[i].title, style: context.tt.titleSmall),
                     Text(
-                      _stages[i].$2 == null ? 'Belum bertanggal' : formatDate(_stages[i].$2, withTime: _stages[i].$2!.hour != 23),
-                      style: context.tt.bodySmall?.copyWith(color: _stages[i].$2 == null ? hc.ink3 : hc.tone(Tone.blue).ink),
+                      _stages[i].due == null
+                          ? 'Belum bertanggal'
+                          : (_stages[i].start != null
+                              ? formatPeriod(_stages[i].start, _stages[i].due)
+                              : formatDate(_stages[i].due, withTime: _stages[i].due!.hour != 23)),
+                      style: context.tt.bodySmall?.copyWith(color: _stages[i].due == null ? hc.ink3 : hc.tone(Tone.blue).ink),
                     ),
                   ]),
                 ),
                 CircleIconButton(
-                  icon: Icons.event_rounded,
-                  tooltip: 'Atur tanggal',
+                  icon: Icons.date_range_rounded,
+                  tooltip: 'Atur tanggal atau periode',
                   size: 40,
                   onPressed: () async {
-                    final picked = await pickDeadline(context, help: _stages[i].$1, initial: _stages[i].$2);
-                    if (picked != null && mounted) setState(() => _stages[i] = (_stages[i].$1, picked));
+                    final s = _stages[i];
+                    final picked = await pickStageSchedule(context, title: s.title, start: s.start, due: s.due);
+                    if (picked != null && mounted) {
+                      setState(() => _stages[i] = ImportedStage(s.title, picked.$2, start: picked.$1));
+                    }
                   },
                 ),
                 CircleIconButton(
@@ -597,7 +608,7 @@ class _NewLombaStepperState extends State<NewLombaStepper> {
             kind: PillKind.soft,
             onPressed: () async {
               final name = await askText(context, title: 'Tahap baru', hint: 'Mis. Technical meeting', confirm: 'Tambah');
-              if (name != null && name.trim().isNotEmpty && mounted) setState(() => _stages.add((name.trim(), null)));
+              if (name != null && name.trim().isNotEmpty && mounted) setState(() => _stages.add(ImportedStage(name.trim(), null)));
             },
           ),
         ),
@@ -674,7 +685,7 @@ class _NewLombaStepperState extends State<NewLombaStepper> {
     final hc = context.hc;
     final template = templateFor(_kind);
     final team = widget.teams.where((t) => t['id'] == _teamId).toList();
-    final dated = _stages.where((s) => s.$2 != null).length;
+    final dated = _stages.where((s) => s.due != null).length;
     final imported = _imported;
     final extra = imported == null ? 0 : imported.requirements.length + imported.deliverables.length;
     Widget line(IconData icon, String text) => Padding(

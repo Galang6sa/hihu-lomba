@@ -9,6 +9,8 @@ final schema = Schema([
   Table('profiles', [
     Column.text('display_name'),
     Column.text('avatar_url'),
+    Column.text('avatar_data'),
+    Column.text('avatar_preset'),
     Column.text('created_at'),
     Column.text('updated_at'),
   ]),
@@ -97,6 +99,7 @@ final schema = Schema([
     Column.text('card_id'),
     Column.text('team_id'),
     Column.text('title'),
+    Column.text('starts_at'),
     Column.text('due_at'),
     Column.integer('position'),
     Column.text('outcome'),

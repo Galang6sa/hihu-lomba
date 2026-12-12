@@ -131,8 +131,7 @@ class _LoginScreenState extends State<LoginScreen> {
     final hc = context.hc;
     final tt = context.tt;
     return Scaffold(
-      body: GridBackground(
-        child: SafeArea(
+      body: SafeArea(
           child: AppearScope(
             child: LayoutBuilder(
               builder: (context, box) => SingleChildScrollView(
@@ -201,7 +200,6 @@ class _LoginScreenState extends State<LoginScreen> {
               ),
             ),
           ),
-        ),
       ),
     );
   }

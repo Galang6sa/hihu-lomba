@@ -11,7 +11,7 @@ void main() {
   "jenis": "Karya Tulis Ilmiah",
   "tahapan": [
     {"nama": "Final", "deadline": "2027-01-20", "jam": "08:00"},
-    {"nama": "Abstrak", "deadline": "2026-12-20"}
+    {"nama": "Abstrak", "mulai": "2026-12-07", "deadline": "2026-12-20"}
   ],
   "persyaratan": ["KTM", ""],
   "kriteria": [{"nama": "Orisinalitas", "bobot": "30%"}, {"nama": ""}],
@@ -24,7 +24,9 @@ Semoga membantu.''';
     expect(r.kind, 'karya_tulis');
     expect(r.stages.first.title, 'Abstrak');
     expect(r.stages.first.due, DateTime(2026, 12, 20, 23, 59));
+    expect(r.stages.first.start, DateTime(2026, 12, 7));
     expect(r.stages.last.due, DateTime(2027, 1, 20, 8, 0));
+    expect(r.stages.last.start, isNull);
     expect(r.requirements, ['KTM']);
     expect(r.criteria.single.weight, 30);
     expect(r.prizes.single.prize, 'Rp5.000.000');

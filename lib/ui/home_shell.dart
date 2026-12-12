@@ -32,6 +32,7 @@ enum _Tab { today, cards, teams }
 class _HomeShellState extends State<HomeShell> {
   _Tab _tab = _Tab.today;
   AvailableUpdate? _update;
+  bool _menuOpen = false;
 
   @override
   void initState() {
@@ -41,6 +42,7 @@ class _HomeShellState extends State<HomeShell> {
     });
     pendingOpenCard.addListener(_handleOpenCard);
     pendingJoinCode.addListener(_handleJoinCode);
+    AvatarBook.listen(accountRepo.watchAvatars());
     unawaited(_startServices());
     // Notifikasi atau link yang membuka app sebelum layar ini siap.
     WidgetsBinding.instance.addPostFrameCallback((_) {
@@ -130,13 +132,27 @@ class _HomeShellState extends State<HomeShell> {
                       _FloatingNav(current: _tab, onSelect: (t) => setState(() => _tab = t)),
                       const SizedBox(width: 10),
                       // Satu-satunya elemen lime di bar: aksi utama mudah ditemukan (Von Restorff).
-                      CircleIconButton(
-                        icon: Icons.add_rounded,
-                        tooltip: 'Tambah',
-                        size: 64,
-                        background: Brand.lime,
-                        foreground: Brand.ink,
-                        onPressed: () => showAddMenu(context),
+                      // Tombol + berputar menjadi × selama menu terbuka.
+                      AnimatedRotation(
+                        turns: _menuOpen ? 0.125 : 0,
+                        duration: const Duration(milliseconds: 260),
+                        curve: Curves.easeOutBack,
+                        child: AnimatedScale(
+                          scale: _menuOpen ? 0.9 : 1,
+                          duration: const Duration(milliseconds: 200),
+                          child: CircleIconButton(
+                            icon: Icons.add_rounded,
+                            tooltip: 'Tambah',
+                            size: 64,
+                            background: Brand.lime,
+                            foreground: Brand.ink,
+                            onPressed: () async {
+                              setState(() => _menuOpen = true);
+                              await showAddMenu(context);
+                              if (mounted) setState(() => _menuOpen = false);
+                            },
+                          ),
+                        ),
                       ),
                     ],
                   ),

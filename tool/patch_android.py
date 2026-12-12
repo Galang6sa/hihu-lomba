@@ -22,6 +22,9 @@ Dijalankan oleh GitHub Actions setiap build (aman dijalankan berulang kali):
     (MainActivity dengan channel hihu/widget + TugasWidget)
   * mirror Maven Central milik Google dipasang sebelum mavenCentral(), karena
     Maven Central kadang menolak runner GitHub (429 Too Many Requests)
+  * ikon app bisa diganti dari Akun > Ikon app: ikon launcher dipindah dari
+    MainActivity ke empat <activity-alias> (Semi, Heksa, Koko, Trio); yang
+    aktif bawaan sama dengan IKON_APP di tool/mascot.py
 """
 from __future__ import annotations
 
@@ -96,6 +99,44 @@ WIDGET_RECEIVER = """        <!-- Widget layar utama "Tugasku" (tool/android/kot
 NATIVE_SRC = ROOT / "tool/android"
 KOTLIN_DIR = ROOT / "android/app/src/main/kotlin/com/hihu/hihu_lomba"
 
+ICON_KEYS = ("semi", "heksa", "koko", "trio")
+LAUNCHER_FILTER = re.compile(
+    r'\n?[ \t]*<intent-filter>\s*<action android:name="android\.intent\.action\.MAIN"\s*/>\s*'
+    r'<category android:name="android\.intent\.category\.LAUNCHER"\s*/>\s*</intent-filter>'
+)
+
+
+def default_icon() -> str:
+    """Ikon bawaan yang ditulis tool/mascot.py (IKON_APP)."""
+    f = ROOT / "assets/launcher/res/values/hihu_icon.xml"
+    if f.exists():
+        m = re.search(r'name="hihu_icon_default"[^>]*>(\w+)<', f.read_text(encoding="utf-8"))
+        if m and m.group(1) in ICON_KEYS:
+            return m.group(1)
+    return "semi"
+
+
+def icon_aliases(default: str) -> str:
+    out = ["        <!-- Ikon app pilihan (Akun > Ikon app). Satu yang aktif; diatur AppIcon.kt -->\n"]
+    for key in ICON_KEYS:
+        name = "Ikon" + key.capitalize()
+        out.append(
+            f'        <activity-alias\n'
+            f'            android:name=".{name}"\n'
+            f'            android:targetActivity=".MainActivity"\n'
+            f'            android:enabled="{"true" if key == default else "false"}"\n'
+            f'            android:exported="true"\n'
+            f'            android:icon="@mipmap/ic_launcher_{key}"\n'
+            f'            android:roundIcon="@mipmap/ic_launcher_{key}">\n'
+            f'            <intent-filter>\n'
+            f'                <action android:name="android.intent.action.MAIN" />\n'
+            f'                <category android:name="android.intent.category.LAUNCHER" />\n'
+            f'            </intent-filter>\n'
+            f'        </activity-alias>\n'
+        )
+    return "".join(out)
+
+
 HTTPS_QUERY = """        <intent>
             <action android:name="android.intent.action.VIEW" />
             <data android:scheme="https" />
@@ -160,6 +201,22 @@ def patch_manifest() -> None:
 
     if 'android:scheme="hihulomba"' not in text:
         text = insert_in_activity(text, new_tag, LINK_FILTER)
+
+    if ".IkonSemi" not in text:
+        # Pintu masuk launcher pindah ke alias supaya ikonnya bisa diganti.
+        start = text.index(new_tag)
+        close = text.index("</activity>", start)
+        body = text[start:close]
+        stripped = LAUNCHER_FILTER.sub("", body, count=1)
+        if stripped == body:
+            fail("intent-filter MAIN/LAUNCHER di MainActivity tidak ditemukan")
+        text = text[:start] + stripped + text[close:]
+        close = text.index("</activity>", start) + len("</activity>")
+        line_end = text.find("\n", close)
+        insert_at = line_end + 1 if line_end != -1 else close
+        if text[close:line_end].strip():
+            insert_at = close
+        text = text[:insert_at] + icon_aliases(default_icon()) + text[insert_at:]
 
     if ".TugasWidget" not in text:
         close = text.index("</application>")
