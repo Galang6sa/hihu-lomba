@@ -1,6 +1,12 @@
+import 'dart:io';
 import 'dart:math' as math;
+import 'dart:ui' as ui;
 
+import 'package:file_selector/file_selector.dart' as fs;
 import 'package:flutter/material.dart';
+import 'package:path/path.dart' as pth;
+import 'package:path_provider/path_provider.dart';
+import 'package:share_plus/share_plus.dart';
 
 import '../data/repositories.dart';
 import '../domain/labels.dart';
@@ -28,6 +34,41 @@ class TimelineScreen extends StatefulWidget {
 class _TimelineScreenState extends State<TimelineScreen> {
   bool _calendar = false;
 
+  /// Dua lapisan dalam satu kalender: jadwal resmi lomba (tahap) dan rencana
+  /// tim (tugas). Lapisan yang tidak dicentang tampil samar, bukan hilang,
+  /// supaya rencana tim tetap bisa dicek terhadap deadline resmi.
+  static const _settingLayers = 'lapisan_jadwal';
+
+  String _layers = 'keduanya';
+
+  @override
+  void initState() {
+    super.initState();
+    accountRepo.getSetting(_settingLayers).then((v) {
+      if (v != null && mounted) setState(() => _layers = v);
+    });
+  }
+
+  bool get _showLomba => _layers != 'tim';
+  bool get _showTeam => _layers != 'lomba';
+
+  void _toggle({required bool lomba}) {
+    var showLomba = _showLomba, showTeam = _showTeam;
+    if (lomba) {
+      showLomba = !showLomba;
+    } else {
+      showTeam = !showTeam;
+    }
+    // Minimal satu lapisan menyala.
+    if (!showLomba && !showTeam) {
+      showLomba = !lomba;
+      showTeam = lomba;
+    }
+    final next = showLomba && showTeam ? 'keduanya' : (showLomba ? 'lomba' : 'tim');
+    setState(() => _layers = next);
+    accountRepo.setSetting(_settingLayers, next);
+  }
+
   @override
   Widget build(BuildContext context) {
     final hc = context.hc;
@@ -37,12 +78,21 @@ class _TimelineScreenState extends State<TimelineScreen> {
           stream: () => timelineRepo.watch(cardId: widget.cardId),
           builder: (context, rows) {
             final items = rows.map(_Item.from).whereType<_Item>().toList();
+            for (final i in items) {
+              i.ghost = i.stage ? !_showLomba : !_showTeam;
+            }
             return Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
               Padding(
                 padding: const EdgeInsets.fromLTRB(hPage, 4, hPage, 0),
                 child: Row(children: [
                   CircleIconButton(icon: Icons.arrow_back_rounded, tooltip: 'Kembali', onPressed: () => Navigator.maybePop(context)),
                   const Spacer(),
+                  CircleIconButton(
+                    icon: Icons.ios_share_rounded,
+                    tooltip: 'Bagikan jadwal sebagai gambar',
+                    onPressed: () => _shareSchedule(context, items: items, showLomba: widget.cardId == null, title: widget.title ?? 'Jadwal'),
+                  ),
+                  const SizedBox(width: 8),
                   CircleIconButton(
                     icon: Icons.event_available_rounded,
                     tooltip: 'Tambah ke kalender HP',
@@ -64,14 +114,29 @@ class _TimelineScreenState extends State<TimelineScreen> {
                 child: Text(widget.title ?? 'Jadwal', style: context.tt.displayLarge, maxLines: 2, overflow: TextOverflow.ellipsis),
               ),
               Padding(
-                padding: const EdgeInsets.fromLTRB(hPage, 0, hPage, 12),
+                padding: const EdgeInsets.fromLTRB(hPage, 0, hPage, 8),
                 child: Text(
                   widget.cardId == null
-                      ? 'Tahap lomba yang berjalan dan tugasku. Ketuk untuk membuka lombanya.'
-                      : 'Tahap dan tugas bertanggal. Tahap berperiode tampil sebagai batang; ketuk untuk mengatur tanggal.',
+                      ? 'Jadwal resmi lomba dan rencana tim dalam satu kalender. Ketuk untuk membuka lombanya.'
+                      : 'Jadwal resmi lomba dan rencana tim dalam satu kalender. Ketuk untuk mengatur tanggal.',
                   style: context.tt.bodyMedium?.copyWith(color: hc.ink3),
                 ),
               ),
+              PillRow(children: [
+                _LayerChip(
+                  label: 'Timeline lomba',
+                  color: hc.tone(Tone.blue).strong,
+                  on: _showLomba,
+                  onTap: () => _toggle(lomba: true),
+                ),
+                _LayerChip(
+                  label: widget.cardId == null ? 'Timeline tim (tugasku)' : 'Timeline tim',
+                  color: hc.tone(Tone.lime).strong,
+                  on: _showTeam,
+                  onTap: () => _toggle(lomba: false),
+                ),
+              ]),
+              const SizedBox(height: 10),
               Expanded(
                 child: items.isEmpty
                     ? ListView(padding: const EdgeInsets.symmetric(horizontal: hPage), children: const [
@@ -88,6 +153,44 @@ class _TimelineScreenState extends State<TimelineScreen> {
               ),
             ]);
           },
+        ),
+      ),
+    );
+  }
+}
+
+/// Centang satu lapisan kalender. Yang tidak dicentang tampil samar.
+class _LayerChip extends StatelessWidget {
+  const _LayerChip({required this.label, required this.color, required this.on, required this.onTap});
+
+  final String label;
+  final Color color;
+  final bool on;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    final hc = context.hc;
+    return Semantics(
+      checked: on,
+      button: true,
+      label: label,
+      excludeSemantics: true,
+      child: Pressable(
+        onTap: onTap,
+        child: Container(
+          constraints: const BoxConstraints(minHeight: 44),
+          padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+          decoration: BoxDecoration(
+            color: on ? hc.card : Colors.transparent,
+            borderRadius: BorderRadius.circular(99),
+            border: Border.all(color: on ? color : hc.line, width: on ? 2 : 1),
+          ),
+          child: Row(mainAxisSize: MainAxisSize.min, children: [
+            Icon(on ? Icons.check_box_rounded : Icons.check_box_outline_blank_rounded, size: 20, color: on ? color : hc.ink3),
+            const SizedBox(width: 6),
+            Text(label, style: context.tt.labelLarge?.copyWith(color: on ? hc.ink : hc.ink3)),
+          ]),
         ),
       ),
     );
@@ -148,6 +251,9 @@ class _Item {
   final String? outcome;
   final String? assignee;
   final bool hasStart;
+
+  /// Lapisannya tidak dicentang: tetap digambar, tapi samar seperti bayangan.
+  bool ghost = false;
 
   bool get overdue => !done && outcome == null && end.isBefore(DateTime.now());
 
@@ -235,6 +341,88 @@ Future<void> _itemActions(BuildContext context, _Item item, bool showLomba) asyn
 // Gantt
 // ---------------------------------------------------------------------------
 
+/// Rentang hari Gantt: semua item plus hari ini, dengan sedikit ruang.
+(DateTime, int) _ganttRange(List<_Item> items) {
+  final today = _day(DateTime.now());
+  var from = items.map((i) => _day(i.start)).reduce((a, b) => a.isBefore(b) ? a : b);
+  var to = items.map((i) => _day(i.end)).reduce((a, b) => a.isAfter(b) ? a : b);
+  if (today.isBefore(from)) from = today;
+  if (today.isAfter(to)) to = today;
+  from = from.subtract(const Duration(days: 2));
+  to = to.add(const Duration(days: 3));
+  return (from, math.max(14, to.difference(from).inDays + 1));
+}
+
+/// Gambar seluruh Gantt (bukan hanya yang terlihat di layar) lalu bagikan,
+/// misalnya ke grup WA tim.
+Future<void> _shareSchedule(BuildContext context, {required List<_Item> items, required bool showLomba, required String title}) async {
+  if (items.isEmpty) {
+    showMessage(context, 'Belum ada tanggal untuk dibagikan.');
+    return;
+  }
+  final hc = context.hc;
+  final labelStyle = context.tt.labelSmall ?? const TextStyle(fontSize: 11);
+  final titleStyle = (context.tt.titleLarge ?? const TextStyle(fontSize: 20)).copyWith(color: hc.ink, fontWeight: FontWeight.w800);
+  final itemStyle = (context.tt.labelLarge ?? const TextStyle(fontSize: 13)).copyWith(color: hc.ink);
+  final subStyle = labelStyle.copyWith(color: hc.ink3);
+  final background = Theme.of(context).scaffoldBackgroundColor;
+  await runAction(context, () async {
+    final (from, days) = _ganttRange(items);
+    const top = 64.0, labelWidth = 160.0;
+    const dayWidth = _GanttState._dayWidth, rowHeight = _GanttState._rowHeight, header = _GanttState._header;
+    final chartWidth = days * dayWidth;
+    final chartHeight = header + items.length * rowHeight + 16;
+    final width = labelWidth + chartWidth + 16;
+    final height = top + chartHeight + 36;
+    final scale = math.min(2.0, 4000 / math.max(width, height));
+    final recorder = ui.PictureRecorder();
+    final canvas = Canvas(recorder)..scale(scale);
+    canvas.drawRect(Rect.fromLTWH(0, 0, width, height), Paint()..color = background);
+    void text(String value, Offset at, TextStyle style, double maxWidth) {
+      final tp = TextPainter(
+        text: TextSpan(text: value, style: style),
+        textDirection: TextDirection.ltr,
+        maxLines: 1,
+        ellipsis: '…',
+      )..layout(maxWidth: maxWidth);
+      tp.paint(canvas, at);
+    }
+
+    text(title, const Offset(16, 18), titleStyle, width - 32);
+    for (var i = 0; i < items.length; i++) {
+      final item = items[i];
+      final y = top + header + i * rowHeight;
+      final color = item.ghost || item.done ? hc.ink3 : hc.ink;
+      text(item.title, Offset(16, y + 7), itemStyle.copyWith(color: color, fontWeight: item.stage ? FontWeight.w800 : FontWeight.w500),
+          labelWidth - 24);
+      final sub = showLomba ? item.cardTitle : item.assignee;
+      if (sub != null) text(sub, Offset(16, y + 25), subStyle, labelWidth - 24);
+    }
+    canvas.save();
+    canvas.translate(labelWidth, top);
+    _GanttPainter(
+      items: items,
+      from: from,
+      days: days,
+      dayWidth: dayWidth,
+      rowHeight: rowHeight,
+      header: header,
+      hc: hc,
+      labelStyle: labelStyle,
+    ).paint(canvas, Size(chartWidth, chartHeight));
+    canvas.restore();
+    text('Dibuat dengan Hihu Lomba', Offset(16, height - 26), subStyle, 300);
+    final image = await recorder.endRecording().toImage((width * scale).ceil(), (height * scale).ceil());
+    final data = await image.toByteData(format: ui.ImageByteFormat.png);
+    image.dispose();
+    if (data == null) throw StateError('Gambar jadwal gagal dibuat');
+    final dir = await getTemporaryDirectory();
+    final file = File(pth.join(dir.path, 'jadwal-hihu.png'));
+    await file.writeAsBytes(data.buffer.asUint8List(), flush: true);
+    await SharePlus.instance.share(ShareParams(files: [fs.XFile(file.path, mimeType: 'image/png')], text: title));
+  });
+}
+
 class _Gantt extends StatefulWidget {
   const _Gantt({required this.items, required this.showLomba});
 
@@ -255,17 +443,7 @@ class _GanttState extends State<_Gantt> {
   late DateTime _from;
   late int _days;
 
-  void _range() {
-    final today = _day(DateTime.now());
-    var from = widget.items.map((i) => _day(i.start)).reduce((a, b) => a.isBefore(b) ? a : b);
-    var to = widget.items.map((i) => _day(i.end)).reduce((a, b) => a.isAfter(b) ? a : b);
-    if (today.isBefore(from)) from = today;
-    if (today.isAfter(to)) to = today;
-    from = from.subtract(const Duration(days: 2));
-    to = to.add(const Duration(days: 3));
-    _from = from;
-    _days = math.max(14, to.difference(from).inDays + 1);
-  }
+  void _range() => (_from, _days) = _ganttRange(widget.items);
 
   @override
   void initState() {
@@ -442,8 +620,15 @@ class _GanttPainter extends CustomPainter {
       canvas.drawLine(Offset(todayX, y), Offset(todayX, math.min(y + 4, size.height)), todayPaint);
     }
 
+    // Baris lapisan yang tidak dicentang digambar samar dalam satu lapisan transparan.
+    for (final ghostPass in const [false, true]) {
+      if (ghostPass) {
+        if (!items.any((i) => i.ghost)) break;
+        canvas.saveLayer(Offset.zero & size, Paint()..color = const Color(0x40000000));
+      }
     for (var r = 0; r < items.length; r++) {
       final item = items[r];
+      if (item.ghost != ghostPass) continue;
       final cy = header + r * rowHeight + rowHeight / 2;
       canvas.drawLine(Offset(0, header + (r + 1) * rowHeight), Offset(size.width, header + (r + 1) * rowHeight),
           grid..color = hc.line.withValues(alpha: 0.5));
@@ -508,12 +693,33 @@ class _GanttPainter extends CustomPainter {
             Offset(right + 6, cy - 8), labelStyle.copyWith(color: hc.ink3), center: false);
       }
     }
+      if (ghostPass) canvas.restore();
+    }
   }
 
   static String formatShort(DateTime t) => '${t.day} ${_months[t.month - 1]}';
 
   @override
   bool shouldRepaint(_GanttPainter old) => old.items != items || old.from != from || old.days != days || old.hc != hc;
+
+  /// Gantt digambar manual, jadi label untuk pembaca layar disusun di sini:
+  /// satu label per baris tahap atau tugas.
+  @override
+  SemanticsBuilderCallback get semanticsBuilder => (Size size) => [
+        for (var r = 0; r < items.length; r++)
+          CustomPainterSemantics(
+            rect: Rect.fromLTWH(0, header + r * rowHeight, size.width, rowHeight),
+            properties: SemanticsProperties(
+              label: '${items[r].stage ? 'Tahap' : 'Tugas'} ${items[r].title}, '
+                  '${items[r].spans ? formatPeriod(items[r].start, items[r].end) : formatDate(items[r].end)}'
+                  '${items[r].outcome != null ? ', ${items[r].outcome}' : ''}${items[r].done ? ', selesai' : ''}',
+              textDirection: TextDirection.ltr,
+            ),
+          ),
+      ];
+
+  @override
+  bool shouldRebuildSemantics(_GanttPainter old) => shouldRepaint(old);
 }
 
 // ---------------------------------------------------------------------------
@@ -602,7 +808,9 @@ class _MonthCalendarState extends State<_MonthCalendar> {
         for (final item in selectedItems)
           Padding(
             padding: const EdgeInsets.only(bottom: 8),
-            child: FlatCard(
+            child: Opacity(
+              opacity: item.ghost ? 0.4 : 1,
+              child: FlatCard(
               padding: const EdgeInsets.all(12),
               radius: 20,
               onTap: () => _itemActions(context, item, widget.showLomba),
@@ -627,6 +835,7 @@ class _MonthCalendarState extends State<_MonthCalendar> {
                   ]),
                 ),
               ]),
+            ),
             ),
           ),
     ]);
@@ -846,7 +1055,9 @@ class _Bar extends StatelessWidget {
       fg = hc.tone(tone).ink;
     }
     const r = Radius.circular(7);
-    return Container(
+    return Opacity(
+      opacity: item.ghost ? 0.28 : 1,
+      child: Container(
       padding: const EdgeInsets.symmetric(horizontal: 5),
       alignment: Alignment.centerLeft,
       decoration: BoxDecoration(
@@ -868,6 +1079,7 @@ class _Bar extends StatelessWidget {
           fontWeight: FontWeight.w700,
           decoration: item.done ? TextDecoration.lineThrough : null,
         ),
+      ),
       ),
     );
   }

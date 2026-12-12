@@ -9,8 +9,17 @@ import 'theme.dart';
 /// kembali atau X membatalkan pilihan.
 class SelectionController<T> extends ChangeNotifier {
   final Map<String, T> _items = {};
+  bool _picking = false;
 
-  bool get active => _items.isNotEmpty;
+  /// Mode pilih aktif: ada item terpilih, atau tombol "Pilih" ditekan.
+  bool get active => _items.isNotEmpty || _picking;
+
+  /// Masuk mode pilih tanpa tahan lama (tombol "Pilih" yang kelihatan).
+  void beginPicking() {
+    _picking = true;
+    HapticFeedback.selectionClick();
+    notifyListeners();
+  }
   int get count => _items.length;
   List<T> get items => List.unmodifiable(_items.values);
   bool contains(String id) => _items.containsKey(id);
@@ -35,8 +44,9 @@ class SelectionController<T> extends ChangeNotifier {
   }
 
   void clear() {
-    if (_items.isEmpty) return;
+    if (_items.isEmpty && !_picking) return;
     _items.clear();
+    _picking = false;
     notifyListeners();
   }
 
@@ -199,7 +209,7 @@ class _SelectionBar<T> extends StatelessWidget {
   Widget build(BuildContext context) {
     final hc = context.hc;
     final items = controller.items;
-    final available = actions.where((a) => a.available(items)).toList();
+    final available = items.isEmpty ? <BulkAction<T>>[] : actions.where((a) => a.available(items)).toList();
     // Tiga aksi pertama tampil sebagai tombol; semuanya (berlabel) ada di "Lainnya".
     final quick = available.take(3).toList();
     return Material(
@@ -223,7 +233,7 @@ class _SelectionBar<T> extends StatelessWidget {
               duration: const Duration(milliseconds: 160),
               transitionBuilder: (child, anim) => ScaleTransition(scale: anim, child: child),
               child: Text(
-                '${controller.count} $noun',
+                controller.count == 0 ? 'Ketuk $noun untuk memilih' : '${controller.count} $noun',
                 key: ValueKey(controller.count),
                 maxLines: 1,
                 overflow: TextOverflow.ellipsis,
@@ -345,6 +355,24 @@ class BulkItem<T> extends StatelessWidget {
           ),
         );
       },
+    );
+  }
+}
+
+
+/// Tombol "Pilih" yang kelihatan, supaya mode pilih tidak hanya bisa dibuka
+/// lewat tahan lama.
+class PickButton<T> extends StatelessWidget {
+  const PickButton({super.key, required this.controller});
+
+  final SelectionController<T> controller;
+
+  @override
+  Widget build(BuildContext context) {
+    return CircleIconButton(
+      icon: Icons.checklist_rounded,
+      tooltip: 'Pilih beberapa',
+      onPressed: controller.beginPicking,
     );
   }
 }

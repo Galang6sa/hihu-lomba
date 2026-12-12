@@ -54,7 +54,8 @@ String _syncMessage(SyncState state) => switch (state) {
       SyncState.menyinkron => 'Sedang bertukar data dengan tim.',
       SyncState.menyambung => 'Sedang menghubungi server sinkron.',
       SyncState.offline => 'Tidak tersambung ke server sinkron. Perubahan tetap disimpan di HP dan dikirim saat tersambung.',
-      SyncState.gagal => 'Server sinkron menolak sambungan. Perubahan tetap disimpan di HP, tapi belum bisa dikirim atau diterima.',
+      SyncState.gagal => 'Perubahanmu aman di HP ini, tapi belum bisa dikirim ke tim. Coba sambung ulang. '
+          'Kalau tetap gagal, kirim info diagnosa ke ketua tim atau pengembang.',
     };
 
 /// Petunjuk singkat untuk error yang sering muncul saat setup.
@@ -161,32 +162,45 @@ Future<void> showSyncSheet(BuildContext context) async {
           title: syncLabel(state),
           message: _syncMessage(state),
           children: [
-            if (error != null) ...[
-              FlatCard(
-                color: hc.tone(state == SyncState.gagal ? Tone.coral : Tone.neutral).soft,
-                radius: 20,
-                padding: const EdgeInsets.all(14),
-                child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                  if (hint != null) ...[
-                    Text(hint, style: context.tt.titleSmall),
-                    const SizedBox(height: 8),
-                  ],
-                  SelectableText('$error', style: context.tt.bodySmall?.copyWith(color: hc.ink2)),
-                ]),
-              ),
-              const SizedBox(height: 12),
-            ],
             FlatCard(
               radius: 20,
               padding: const EdgeInsets.fromLTRB(14, 10, 14, 10),
               child: Column(children: [
                 row('Terakhir sinkron', last == null ? 'Belum pernah' : formatDate(last, withTime: true)),
-                row('Menunggu dikirim', '$pending perubahan'),
-                row('Server sinkron', _host(AppConfig.powersyncUrl)),
-                row('Token login', _tokenInfo()),
-                row('Versi app', 'build $appBuild'),
+                row('Menunggu dikirim', pending == 0 ? 'Tidak ada' : '$pending perubahan, aman di HP ini'),
               ]),
             ),
+            // Detail teknis hanya berguna untuk ketua atau pengembang yang
+            // mengurus server, jadi disembunyikan dari tampilan utama.
+            if (error != null || state == SyncState.gagal) ...[
+              const SizedBox(height: 10),
+              Theme(
+                data: Theme.of(context).copyWith(dividerColor: Colors.transparent),
+                child: ExpansionTile(
+                  tilePadding: const EdgeInsets.symmetric(horizontal: 4),
+                  title: Text('Detail untuk admin', style: context.tt.titleSmall),
+                  subtitle: Text('Untuk yang mengurus server tim', style: context.tt.bodySmall?.copyWith(color: hc.ink3)),
+                  children: [
+                    FlatCard(
+                      color: hc.tone(Tone.neutral).soft,
+                      radius: 20,
+                      padding: const EdgeInsets.all(14),
+                      child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                        if (hint != null) ...[
+                          Text(hint, style: context.tt.bodyMedium),
+                          const SizedBox(height: 8),
+                        ],
+                        if (error != null) SelectableText('$error', style: context.tt.bodySmall?.copyWith(color: hc.ink2)),
+                        const SizedBox(height: 8),
+                        row('Server sinkron', _host(AppConfig.powersyncUrl)),
+                        row('Token login', _tokenInfo()),
+                        row('Versi app', 'build $appBuild'),
+                      ]),
+                    ),
+                  ],
+                ),
+              ),
+            ],
           ],
           actions: [
             PillButton(

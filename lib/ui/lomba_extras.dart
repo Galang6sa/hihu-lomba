@@ -100,6 +100,109 @@ Future<void> logoFlow(
 // Tabel objektif: kriteria penilaian dan hadiah
 // ---------------------------------------------------------------------------
 
+
+/// Tabel kriteria penilaian, untuk lomba (kriteria umum) maupun per tahap.
+class CriteriaTable extends StatelessWidget {
+  const CriteriaTable({
+    super.key,
+    required this.title,
+    required this.raw,
+    required this.canEdit,
+    required this.onSave,
+    this.emptyText,
+    this.withTitle = true,
+  });
+
+  final String title;
+  final String? raw;
+  final bool canEdit;
+  final Future<void> Function(List<CriteriaRow> rows) onSave;
+  final String? emptyText;
+  final bool withTitle;
+
+  @override
+  Widget build(BuildContext context) {
+    final criteria = decodeCriteria(raw);
+    final total = criteria.fold<double>(0, (s, r) => s + (r.weight ?? 0));
+    return Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+      if (withTitle)
+        SectionTitle(
+          title,
+          count: criteria.isEmpty ? null : criteria.length,
+          action: canEdit ? '+ Kriteria' : null,
+          onAction: canEdit ? () => editCriteriaRow(context, criteria, null, onSave) : null,
+        ),
+      if (criteria.isEmpty)
+        _EmptyLine(canEdit
+            ? (emptyText ?? 'Salin kriteria dan bobot dari guidebook supaya tim tahu bagian mana yang paling dinilai.')
+            : 'Belum ada kriteria.')
+      else
+        _Table(
+          headers: const ['Kriteria', 'Bobot', 'Catatan'],
+          flex: const [5, 2, 5],
+          rows: [
+            for (final r in criteria) [r.name, r.weight == null ? '–' : '${formatWeight(r.weight)}%', r.note],
+          ],
+          footer: total > 0 ? ['Total', '${formatWeight(total)}%', total == 100 ? '' : 'Belum 100%'] : null,
+          onTapRow: canEdit ? (i) => editCriteriaRow(context, criteria, i, onSave) : null,
+        ),
+      if (!withTitle && canEdit)
+        Align(
+          alignment: Alignment.centerLeft,
+          child: TextButton.icon(
+            onPressed: () => editCriteriaRow(context, criteria, null, onSave),
+            icon: const Icon(Icons.add_rounded),
+            label: const Text('Kriteria'),
+          ),
+        ),
+    ]);
+  }
+}
+
+Future<void> editCriteriaRow(
+BuildContext context,
+List<CriteriaRow> rows,
+int? index,
+Future<void> Function(List<CriteriaRow> rows) save,
+) async {
+  final current = index == null ? null : rows[index];
+  final result = await showHihuSheet<(String, CriteriaRow?)>(
+    context,
+    builder: (_) => _RowSheet<CriteriaRow>(
+      title: index == null ? 'Kriteria baru' : 'Ubah kriteria',
+      fields: const [('Kriteria', 'Mis. Orisinalitas ide'), ('Bobot (%)', 'Mis. 30'), ('Catatan', 'Opsional')],
+      initial: current == null ? null : [current.name, formatWeight(current.weight), current.note],
+      numericIndex: 1,
+      canDelete: index != null,
+      canMove: index != null && rows.length > 1,
+      onResult: (values) => values == null
+          ? null
+          : CriteriaRow(name: values[0], weight: double.tryParse(values[1].replaceAll(',', '.')), note: values[2]),
+    ),
+  );
+  if (result == null || !context.mounted) return;
+  final next = [...rows];
+  final i = index ?? -1;
+  final (action, row) = result;
+  switch (action) {
+    case 'save':
+      if (row == null) return;
+      if (index == null) {
+        next.add(row);
+      } else {
+        next[index] = row;
+      }
+    case 'delete':
+      if (i >= 0) next.removeAt(i);
+    case 'up':
+      if (i > 0) next.insert(i - 1, next.removeAt(i));
+    case 'down':
+      if (i >= 0 && i < next.length - 1) next.insert(i + 1, next.removeAt(i));
+  }
+  if (context.mounted) await runAction(context, () => save(next));
+}
+
+
 class ObjectiveTables extends StatelessWidget {
   const ObjectiveTables({super.key, required this.card, required this.canEdit});
 
@@ -110,30 +213,15 @@ class ObjectiveTables extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final criteria = decodeCriteria(card['criteria_table'] as String?);
     final prizes = decodePrizes(card['prizes_table'] as String?);
-    final total = criteria.fold<double>(0, (s, r) => s + (r.weight ?? 0));
     return Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-      SectionTitle(
-        'Kriteria penilaian',
-        count: criteria.isEmpty ? null : criteria.length,
-        action: canEdit ? '+ Kriteria' : null,
-        onAction: canEdit ? () => _editCriteria(context, criteria, null) : null,
+      CriteriaTable(
+        title: 'Kriteria umum',
+        raw: card['criteria_table'] as String?,
+        canEdit: canEdit,
+        emptyText: 'Kriteria yang berlaku untuk semua tahap. Kriteria khusus tiap tahap diisi di tahapnya.',
+        onSave: (rows) => lombaExtras.setCriteria(_cardId, rows),
       ),
-      if (criteria.isEmpty)
-        _EmptyLine(canEdit
-            ? 'Salin kriteria dan bobot dari guidebook supaya tim tahu bagian mana yang paling dinilai.'
-            : 'Belum ada kriteria.')
-      else
-        _Table(
-          headers: const ['Kriteria', 'Bobot', 'Catatan'],
-          flex: const [5, 2, 5],
-          rows: [
-            for (final r in criteria) [r.name, r.weight == null ? '–' : '${formatWeight(r.weight)}%', r.note],
-          ],
-          footer: total > 0 ? ['Total', '${formatWeight(total)}%', total == 100 ? '' : 'Belum 100%'] : null,
-          onTapRow: canEdit ? (i) => _editCriteria(context, criteria, i) : null,
-        ),
       SectionTitle(
         'Hadiah',
         count: prizes.isEmpty ? null : prizes.length,
@@ -150,44 +238,6 @@ class ObjectiveTables extends StatelessWidget {
           onTapRow: canEdit ? (i) => _editPrize(context, prizes, i) : null,
         ),
     ]);
-  }
-
-  Future<void> _editCriteria(BuildContext context, List<CriteriaRow> rows, int? index) async {
-    final current = index == null ? null : rows[index];
-    final result = await showHihuSheet<(String, CriteriaRow?)>(
-      context,
-      builder: (_) => _RowSheet<CriteriaRow>(
-        title: index == null ? 'Kriteria baru' : 'Ubah kriteria',
-        fields: const [('Kriteria', 'Mis. Orisinalitas ide'), ('Bobot (%)', 'Mis. 30'), ('Catatan', 'Opsional')],
-        initial: current == null ? null : [current.name, formatWeight(current.weight), current.note],
-        numericIndex: 1,
-        canDelete: index != null,
-        canMove: index != null && rows.length > 1,
-        onResult: (values) => values == null
-            ? null
-            : CriteriaRow(name: values[0], weight: double.tryParse(values[1].replaceAll(',', '.')), note: values[2]),
-      ),
-    );
-    if (result == null || !context.mounted) return;
-    final next = [...rows];
-    final i = index ?? -1;
-    final (action, row) = result;
-    switch (action) {
-      case 'save':
-        if (row == null) return;
-        if (index == null) {
-          next.add(row);
-        } else {
-          next[index] = row;
-        }
-      case 'delete':
-        if (i >= 0) next.removeAt(i);
-      case 'up':
-        if (i > 0) next.insert(i - 1, next.removeAt(i));
-      case 'down':
-        if (i >= 0 && i < next.length - 1) next.insert(i + 1, next.removeAt(i));
-    }
-    if (context.mounted) await runAction(context, () => lombaExtras.setCriteria(_cardId, next));
   }
 
   Future<void> _editPrize(BuildContext context, List<PrizeRow> rows, int? index) async {

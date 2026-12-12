@@ -56,7 +56,8 @@ Future<void> startPush() async {
       unawaited(showActivityNotification(
         title: n.title ?? 'Hihu Lomba',
         body: n.body ?? '',
-        cardId: message.data['card_id'] as String?,
+        target: _target(message),
+        kind: message.data['jenis'] as String?,
       ));
     });
     FirebaseMessaging.onMessageOpenedApp.listen(_open);
@@ -67,9 +68,19 @@ Future<void> startPush() async {
   }
 }
 
-void _open(RemoteMessage message) {
+/// Push membawa card_id, dan task_id/note_id kalau ada, supaya notifikasi
+/// membuka tugas atau catatan yang dimaksud, bukan hanya lombanya.
+OpenTarget? _target(RemoteMessage message) {
   final cardId = message.data['card_id'] as String?;
-  if (cardId != null && cardId.isNotEmpty) pendingOpenCard.value = cardId;
+  if (cardId == null || cardId.isEmpty) return null;
+  final task = message.data['task_id'] as String?;
+  final note = message.data['note_id'] as String?;
+  return OpenTarget(cardId, taskId: task == null || task.isEmpty ? null : task, noteId: note == null || note.isEmpty ? null : note);
+}
+
+void _open(RemoteMessage message) {
+  final target = _target(message);
+  if (target != null) pendingOpenCard.value = target.encode();
 }
 
 Future<void> _saveToken(String token) async {

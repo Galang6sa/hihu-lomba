@@ -66,6 +66,107 @@ const tingkatLabels = <String, String>{
   'internasional': 'Internasional',
 };
 
+/// Layout PDF: Formal kampus (huruf serif, judul di tengah, margin 4-4-3-3),
+/// Modern (gaya app), atau Ringkas (1-2 halaman tanpa sampul terpisah).
+enum PdfLayout { formal, modern, ringkas }
+
+const pdfLayoutLabels = {
+  PdfLayout.formal: 'Formal kampus',
+  PdfLayout.modern: 'Modern',
+  PdfLayout.ringkas: 'Ringkas',
+};
+
+const pdfLayoutHints = {
+  PdfLayout.formal: 'Huruf serif mirip Times, judul di tengah, margin 4-4-3-3 cm',
+  PdfLayout.modern: 'Rapi berwarna, cocok untuk dibagikan digital',
+  PdfLayout.ringkas: '1-2 halaman, tanpa sampul terpisah',
+};
+
+/// Kelompok tanda tangan di lembar pengesahan.
+const signerGroups = <String, String>{
+  'pengusul': 'Pengusul',
+  'mengetahui': 'Mengetahui',
+  'menyetujui': 'Menyetujui',
+};
+
+/// Satu kolom tanda tangan. Nama kosong untuk "Ketua Tim" dan "Pembimbing"
+/// diisi otomatis dari data lomba saat PDF dibuat.
+class Signer {
+  const Signer({required this.jabatan, this.nama = '', this.nomor = '', this.kelompok = 'pengusul'});
+
+  final String jabatan;
+  final String nama;
+  final String nomor;
+  final String kelompok;
+
+  Map<String, String> toJson() => {'jabatan': jabatan, 'nama': nama, 'nomor': nomor, 'kelompok': kelompok};
+
+  static Signer? fromJson(Object? raw) {
+    if (raw is! Map) return null;
+    final jabatan = raw['jabatan'] is String ? (raw['jabatan'] as String).trim() : '';
+    if (jabatan.isEmpty) return null;
+    String text(String key) => raw[key] is String ? (raw[key] as String).trim() : '';
+    final group = text('kelompok');
+    return Signer(
+      jabatan: jabatan,
+      nama: text('nama'),
+      nomor: text('nomor'),
+      kelompok: signerGroups.containsKey(group) ? group : 'pengusul',
+    );
+  }
+}
+
+List<Signer> decodeSigners(Object? raw) {
+  Object? value = raw;
+  if (raw is String) {
+    if (raw.isEmpty) return const [];
+    try {
+      value = jsonDecode(raw);
+    } catch (_) {
+      return const [];
+    }
+  }
+  return value is List ? value.map(Signer.fromJson).whereType<Signer>().toList() : const [];
+}
+
+String? encodeSigners(List<Signer> signers) =>
+    signers.isEmpty ? null : jsonEncode([for (final s in signers) s.toJson()]);
+
+/// Susunan awal yang umum dipakai. Jabatan tiap kampus atau sekolah berbeda,
+/// jadi ini hanya titik awal yang bisa diubah.
+const signerPresets = <String, List<Signer>>{
+  'kampus': [
+    Signer(jabatan: 'Ketua Tim'),
+    Signer(jabatan: 'Dosen Pembimbing'),
+    Signer(jabatan: 'Ketua BEM/Himpunan', kelompok: 'mengetahui'),
+    Signer(jabatan: 'Wakil Dekan Bidang Kemahasiswaan', kelompok: 'mengetahui'),
+    Signer(jabatan: 'Wakil Rektor Bidang Kemahasiswaan', kelompok: 'menyetujui'),
+  ],
+  'sekolah': [
+    Signer(jabatan: 'Ketua Tim'),
+    Signer(jabatan: 'Guru Pembimbing'),
+    Signer(jabatan: 'Pembina OSIS', kelompok: 'mengetahui'),
+    Signer(jabatan: 'Wakil Kepala Sekolah Bidang Kesiswaan', kelompok: 'mengetahui'),
+    Signer(jabatan: 'Kepala Sekolah', kelompok: 'menyetujui'),
+  ],
+};
+
+/// Penanda tangan yang dipakai: milik lomba, lalu bawaan tim, lalu susunan
+/// sederhana (ketua, pembimbing, satu pihak yang mengetahui).
+List<Signer> resolveSigners({
+  required List<Signer> own,
+  required List<Signer> teamDefault,
+  required String kepada,
+}) {
+  if (own.isNotEmpty) return own;
+  if (teamDefault.isNotEmpty) return teamDefault;
+  return [
+    const Signer(jabatan: 'Ketua Tim'),
+    const Signer(jabatan: 'Dosen Pembimbing'),
+    Signer(jabatan: kepada.trim().isEmpty ? 'Pimpinan Bidang Kemahasiswaan' : kepada.trim(), kelompok: 'mengetahui'),
+  ];
+}
+
 /// Isian laporan yang tidak ada di data lomba (disimpan per lomba).
 class ReportMeta {
   const ReportMeta({
@@ -75,7 +176,15 @@ class ReportMeta {
     this.kepada = '',
     this.lokasi = '',
     this.nim = const {},
+    this.layout = PdfLayout.modern,
+    this.signers = const [],
   });
+
+  /// Layout PDF yang terakhir dipakai.
+  final PdfLayout layout;
+
+  /// Penanda tangan khusus lomba ini. Kosong = pakai bawaan tim.
+  final List<Signer> signers;
 
   /// Kunci [tingkatLabels].
   final String? tingkat;
@@ -95,14 +204,26 @@ class ReportMeta {
   /// NIM per id pengguna.
   final Map<String, String> nim;
 
-  ReportMeta copyWith({String? tingkat, String? kampus, String? kota, String? kepada, String? lokasi, Map<String, String>? nim}) =>
+  ReportMeta copyWith({
+    String? tingkat,
+    String? kampus,
+    String? kota,
+    String? kepada,
+    String? lokasi,
+    Map<String, String>? nim,
+    PdfLayout? layout,
+    List<Signer>? signers,
+    bool clearTingkat = false,
+  }) =>
       ReportMeta(
-        tingkat: tingkat ?? this.tingkat,
+        tingkat: clearTingkat ? null : (tingkat ?? this.tingkat),
         kampus: kampus ?? this.kampus,
         kota: kota ?? this.kota,
         kepada: kepada ?? this.kepada,
         lokasi: lokasi ?? this.lokasi,
         nim: nim ?? this.nim,
+        layout: layout ?? this.layout,
+        signers: signers ?? this.signers,
       );
 
   String? encode() {
@@ -114,6 +235,8 @@ class ReportMeta {
       if (lokasi.trim().isNotEmpty) 'lokasi': lokasi.trim(),
       if (nim.values.any((v) => v.trim().isNotEmpty))
         'nim': {for (final e in nim.entries) if (e.value.trim().isNotEmpty) e.key: e.value.trim()},
+      if (layout != PdfLayout.modern) 'layout': layout.name,
+      if (signers.isNotEmpty) 'ttd': [for (final x in signers) x.toJson()],
     };
     return map.isEmpty ? null : jsonEncode(map);
   }
@@ -136,6 +259,8 @@ class ReportMeta {
             for (final e in rawNim.entries)
               if (e.key is String && e.value is String) e.key as String: e.value as String,
         },
+        layout: PdfLayout.values.where((l) => l.name == m['layout']).firstOrNull ?? PdfLayout.modern,
+        signers: decodeSigners(m['ttd']),
       );
     } catch (_) {
       return const ReportMeta();

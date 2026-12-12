@@ -61,6 +61,7 @@ Workflow **Terapkan update.md** menggambar ulang ikon dan pratinjaunya, lalu men
 | `tool/android/` | Kode Kotlin (MainActivity, widget "Tugasku") dan resource widget, dipasang oleh `patch_android.py` |
 | `tool/patch_android.py` | Menyesuaikan `android/` hasil `flutter create` (izin, terima share dari WA, link undangan, pengingat, nama app, minSdk) |
 | `docs/gabung/` | Halaman link undangan (GitHub Pages) yang membuka app |
+| `docs/privasi/` | Halaman kebijakan privasi (GitHub Pages), ditautkan dari login dan Profil |
 | `supabase/functions/` | Edge Function: `kirim-notifikasi` (push), `hapus-akun`, `bersihkan-berkas` |
 | `tool/buat_keystore.sh` | Membuat keystore rilis sekali saja + menampilkan SHA-1 untuk Google Sign-In |
 | `tool/mascot.py` | Sumber trio maskot dan ikon app: menulis `lib/ui/mascot_data.dart`, `assets/launcher/`, `assets/ikon/`, dan `docs/gambar/` |
@@ -83,7 +84,8 @@ commit folder `android/` sendiri, workflow tetap memakainya dan hanya menjalanka
 
 ## Yang sudah jalan di versi ini
 
-- Tampilan baru: trio maskot, ikon app, mode gelap otomatis, tiga tab (Hari ini, Lomba, Tim) dengan tombol + (lihat [docs/desain.md](docs/desain.md))
+- Tampilan baru: trio maskot, ikon app, mode gelap otomatis, tiga tab (Hari ini, Lomba, Tim) dengan tombol + yang memekar
+  jadi panel aksi, tombol profil di tiap tab (lihat [docs/desain.md](docs/desain.md))
 
 - Login Google (Gmail pribadi), sesi tetap tersimpan dan tahan offline
 - Buat tim, gabung dengan kode 6 karakter, keluar tim, ganti peran, keluarkan anggota
@@ -116,8 +118,8 @@ commit folder `android/` sendiri, workflow tetap memakainya dan hanya menjalanka
 - **Link undangan**: kode tim dan token tamu/pembimbing dikirim lewat WA sebagai link yang langsung membuka app
   (butuh GitHub Pages, lihat setup)
 - **Notifikasi push** (opsional, butuh Firebase): saat ditugaskan, diminta review, atau mendapat masukan
-- **Layar Akun**: ganti nama, daftar tim, prestasi, tema terang/gelap, pengaturan pengingat, status sinkron,
-  ukuran berkas offline, cek pembaruan, laporkan masalah, keluar
+- **Profil & pengaturan**: ganti nama, daftar tim, prestasi, portofolio PDF, tema terang/gelap, pengingat dan ringkasan pagi,
+  status sinkron, ukuran berkas offline, cek pembaruan, laporkan masalah, tips gestur, kebijakan privasi, keluar
 
 - **Stepper** untuk membuat tim (nama, logo, undang) dan lomba baru (jenis, detail, tahapan bertanggal, bagi tugas per kategori)
 - **Bedah guidebook dengan AI**: salin prompt ke ChatGPT/Gemini/Claude, tempel jawabannya, app mengisi tahapan, tanggal,
@@ -135,16 +137,29 @@ commit folder `android/` sendiri, workflow tetap memakainya dan hanya menjalanka
 - **Pengingat awal periode** ("Mulai hari ini: Pendaftaran")
 - **Beban kerja** per anggota di halaman tim dan saat memilih PJ
 - **Template tim**: simpan struktur lomba, pakai lagi saat membuat lomba baru
-- **Ekspor PDF**: laporan LPJ/SKPI dan proposal permohonan bantuan dana (dengan RAB), dibuat di HP
+- **Ekspor PDF**: laporan LPJ/SKPI dan proposal permohonan bantuan dana, tiga layout (formal kampus, modern, ringkas),
+  logo institusi di sampul, kop surat, kolom tanda tangan yang bisa diatur (susunan kampus/sekolah, bawaan tim). **Portofolio prestasi** dari Profil
+- **Dana/RAB** per lomba (tersimpan langsung, dipakai proposal)
 - **Tambah ke kalender HP**: pilih tahap/tugas atau semuanya sekaligus (izin kalender diminta saat dipakai)
-- **Recap animasi** per lomba dan per tahun (gaya story, bisa dibagikan sebagai gambar)
+- **Recap paspor**: per lomba dan per tahun, gaya paspor + scrapbook (cap bertanggal per tahap, foto dokumentasi, keputusan,
+  turus kontribusi), dibagikan sebagai gambar story 9:16 atau kotak 1:1
 - Beranda selalu terisi: lomba berjalan, tugas tanpa PJ, aktivitas terbaru; **pencarian** offline; **daftar keputusan** per lomba dan per tim
 - **@mention** di catatan (notifikasi ke yang disebut), notifikasi keputusan baru; **kartu profil anggota**; **logo tim dan lomba**
 - **Bagikan ringkasan lomba ke WA**, **duplikat lomba** lama, **perkenalan trio** saat pertama dibuka
 - **Widget layar utama** "Tugasku" (3 tugas terdekat), **panduan penghemat baterai**, **hapus akun** dari dalam app
 - Pembersih berkas Storage dan penjaga backend tetap aktif (workflow **Jaga backend**, lihat setup)
 
-Belum ada: Google Drive Picker, web pembimbing.
+- **Tahap aktif otomatis** dari tanggal hari ini (bisa dipilih manual), tujuan + kriteria + berkas wajib per tahap,
+  tab Tugas terfilter ke tahap aktif; AI guidebook mengisi kriteria dan berkas per tahap
+- **To-do AI**: prompt menyusun to-do per tahap, tempel hasilnya, tugas dibuat dengan tahap, kategori, dan PJ
+- **Jalan pintas di layar lomba**: Berkas, To-do AI, Jadwal, Dana, Ekspor PDF, Undang, Kalender HP, Bagikan
+- **Berkas seperti Drive**: daftar/kotak, thumbnail, pratinjau gambar dan PDF di app, kamera, antrean unggah yang lanjut otomatis
+- **Notifikasi bawaan HP** per jenis (tugas, review, sebutan, deadline, kesiapan, ringkasan), dikelompokkan per lomba,
+  tombol Selesai/Tunda; **ringkasan pagi** (bisa diatur atau dimatikan)
+- **Kalender dua lapisan** (Timeline lomba dan Timeline tim; yang tidak dicentang samar), **bagikan jadwal sebagai gambar**
+- Pesan error yang manusiawi, **laporkan masalah lewat WA/email**, **kebijakan privasi**, tips gestur, lebar tablet
+
+Belum ada: Google Drive Picker, web pembimbing, tata letak dua panel untuk tablet.
 
 ## Setup sekali jalan
 

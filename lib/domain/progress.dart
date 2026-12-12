@@ -1,4 +1,5 @@
 import 'labels.dart';
+import 'stages.dart';
 
 /// Progres card ditampilkan sebagai tiga sinyal, bukan satu angka persen:
 ///   1. posisi: tahap sekarang dan sisa hari ke deadline-nya
@@ -14,6 +15,8 @@ class CardProgress {
     required this.totalInStage,
     required this.overdueCount,
     required this.missingRequirements,
+    this.manualStage = false,
+    this.waitingResult = false,
   });
 
   /// Null jika card belum punya tahap atau semua tahap sudah ada hasilnya.
@@ -25,36 +28,26 @@ class CardProgress {
   final int overdueCount;
   final int missingRequirements;
 
+  /// Tahap aktif dipilih manual oleh tim.
+  final bool manualStage;
+
+  /// Deadline tahap aktif sudah lewat dan hasilnya belum diumumkan.
+  final bool waitingResult;
+
   bool get hasWarnings => overdueCount > 0 || missingRequirements > 0;
 }
 
 CardProgress computeProgress({
   required List<Map<String, dynamic>> stages,
   required List<Map<String, dynamic>> tasks,
+  String? currentStageId,
   DateTime? now,
 }) {
   final current = now ?? DateTime.now();
   final liveTasks = tasks.where((t) => t['deleted_at'] == null).toList();
 
-  final ordered = [...stages]..sort((a, b) {
-      final byPosition = ((a['position'] as int?) ?? 0).compareTo((b['position'] as int?) ?? 0);
-      if (byPosition != 0) return byPosition;
-      final ad = parseTime(a['due_at']);
-      final bd = parseTime(b['due_at']);
-      if (ad == null && bd == null) return 0;
-      if (ad == null) return 1;
-      if (bd == null) return -1;
-      return ad.compareTo(bd);
-    });
-
-  Map<String, dynamic>? found;
-  for (final s in ordered) {
-    if (s['outcome'] == null) {
-      found = s;
-      break;
-    }
-  }
-  final stage = found;
+  final picked = pickCurrentStage(stages, manualId: currentStageId, now: current);
+  final stage = picked.stage;
 
   // Tanpa tahap aktif, pecahan dihitung dari semua tugas card.
   final stageTasks = stage == null
@@ -81,5 +74,7 @@ CardProgress computeProgress({
     totalInStage: stageTasks.length,
     overdueCount: overdue,
     missingRequirements: missing,
+    manualStage: picked.manual,
+    waitingResult: picked.waiting,
   );
 }

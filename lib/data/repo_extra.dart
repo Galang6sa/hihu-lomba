@@ -178,9 +178,12 @@ class LombaExtras {
         final s = stages[i];
         if (s.title.trim().isEmpty) continue;
         await tx.execute('''
-          INSERT INTO card_stages (id, card_id, team_id, title, starts_at, due_at, position, created_at, updated_at)
-          VALUES (uuid(), ?, ?, ?, ?, ?, ?, ?, ?)
-        ''', [cardId, teamId, s.title.trim(), s.start?.toUtc().toIso8601String(), s.due?.toUtc().toIso8601String(), i, now, now]);
+          INSERT INTO card_stages (id, card_id, team_id, title, starts_at, due_at, position, criteria_table, created_at, updated_at)
+          VALUES (uuid(), ?, ?, ?, ?, ?, ?, ?, ?, ?)
+        ''', [
+          cardId, teamId, s.title.trim(), s.start?.toUtc().toIso8601String(), s.due?.toUtc().toIso8601String(), i,
+          encodeCriteria(s.criteria), now, now,
+        ]);
       }
     });
     if (fields.isNotEmpty) await cardRepo.updateFields(cardId, fields);
@@ -189,6 +192,9 @@ class LombaExtras {
         cardId: cardId,
         teamId: teamId,
         data: GuidebookImport(
+          // Tahap sudah dibuat di atas; dikirim lagi supaya berkas wajib per
+          // tahap ikut dibuat dan tertaut ke tahapnya.
+          stages: stages.where((s) => s.deliverables.isNotEmpty).toList(),
           organizer: imported.organizer,
           guidebookUrl: imported.guidebookUrl,
           theme: imported.theme,
@@ -316,6 +322,7 @@ class LombaExtras {
         userId, now, cardId,
       ]);
 
+      final stageIds = <String, String>{};
       if (data.stages.isNotEmpty) {
         if (replaceStages) {
           await tx.execute('UPDATE tasks SET stage_id = NULL WHERE card_id = ?', [cardId]);
@@ -327,16 +334,24 @@ class LombaExtras {
           final due = s.due?.toUtc().toIso8601String();
           final start = s.start?.toUtc().toIso8601String();
           final match = existing.where((e) => (e['title'] as String? ?? '').toLowerCase() == s.title.toLowerCase());
+          final criteria = s.criteria.isEmpty ? null : encodeCriteria(s.criteria);
           if (match.isNotEmpty) {
+            final id = match.first['id'] as String;
+            stageIds[s.title.toLowerCase()] = id;
             if (due != null) {
               await tx.execute('UPDATE card_stages SET starts_at = ?, due_at = ?, updated_at = ? WHERE id = ?',
-                  [start, due, now, match.first['id']]);
+                  [start, due, now, id]);
+            }
+            if (criteria != null) {
+              await tx.execute('UPDATE card_stages SET criteria_table = ?, updated_at = ? WHERE id = ?', [criteria, now, id]);
             }
           } else {
+            final id = (await tx.get('SELECT uuid() AS id'))['id'] as String;
+            stageIds[s.title.toLowerCase()] = id;
             await tx.execute('''
-              INSERT INTO card_stages (id, card_id, team_id, title, starts_at, due_at, position, created_at, updated_at)
-              VALUES (uuid(), ?, ?, ?, ?, ?, ?, ?, ?)
-            ''', [cardId, teamId, s.title, start, due, position++, now, now]);
+              INSERT INTO card_stages (id, card_id, team_id, title, starts_at, due_at, position, criteria_table, created_at, updated_at)
+              VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+            ''', [id, cardId, teamId, s.title, start, due, position++, criteria, now, now]);
           }
         }
       }
@@ -353,7 +368,7 @@ class LombaExtras {
         return id;
       }
 
-      Future<void> addRequirements(List<String> titles, String categoryName) async {
+      Future<void> addRequirements(List<String> titles, String categoryName, {String? stageId}) async {
         if (titles.isEmpty) return;
         final categoryId = await category(categoryName);
         final existing = (await tx.getAll('SELECT title FROM tasks WHERE card_id = ? AND deleted_at IS NULL', [cardId]))
@@ -362,14 +377,19 @@ class LombaExtras {
         for (final title in titles) {
           if (existing.contains(title.toLowerCase())) continue;
           await tx.execute('''
-            INSERT INTO tasks (id, card_id, team_id, category_id, title, requires_attachment, created_by, updated_by, created_at, updated_at)
-            VALUES (uuid(), ?, ?, ?, ?, 1, ?, ?, ?, ?)
-          ''', [cardId, teamId, categoryId, title.length > 200 ? title.substring(0, 200) : title, userId, userId, now, now]);
+            INSERT INTO tasks (id, card_id, team_id, category_id, stage_id, title, requires_attachment, created_by, updated_by, created_at, updated_at)
+            VALUES (uuid(), ?, ?, ?, ?, ?, 1, ?, ?, ?, ?)
+          ''', [cardId, teamId, categoryId, stageId, title.length > 200 ? title.substring(0, 200) : title, userId, userId, now, now]);
         }
       }
 
       await addRequirements(data.requirements, 'Administrasi');
       await addRequirements(data.deliverables, 'Berkas wajib');
+      // Berkas wajib per tahap: tertaut ke tahapnya supaya cek kesiapan dan
+      // fokus To-do mengikuti tahap.
+      for (final st in data.stages) {
+        await addRequirements(st.deliverables, 'Berkas wajib', stageId: stageIds[st.title.toLowerCase()]);
+      }
 
       if (data.notes.isNotEmpty) {
         final body = 'Catatan penting dari guidebook:\n${data.notes.map((n) => '• $n').join('\n')}';
@@ -418,12 +438,13 @@ class ActivityRepository {
     ''', [since, limit]);
   }
 
-  /// Lomba aktif di timku yang masih punya tugas tanpa PJ.
+  /// Lomba aktif di tim yang kuketuai yang masih punya tugas tanpa PJ
+  /// (membagi tugas biasanya tugas ketua).
   Stream<Rows> watchUnassigned() => _watch('''
     SELECT c.id, c.title, COUNT(*) AS n
     FROM tasks t
     JOIN cards c ON c.id = t.card_id
-    JOIN team_members m ON m.team_id = c.team_id AND m.user_id = ? AND m.status = 'aktif'
+    JOIN team_members m ON m.team_id = c.team_id AND m.user_id = ? AND m.status = 'aktif' AND m.role = 'ketua'
     WHERE t.assignee_id IS NULL AND t.done_at IS NULL AND t.deleted_at IS NULL
       AND c.deleted_at IS NULL AND c.archived_at IS NULL AND c.status != 'selesai'
     GROUP BY c.id, c.title
@@ -509,12 +530,16 @@ class TimelineRepository {
 // ---------------------------------------------------------------------------
 
 class RecapRepository {
+  /// Bahan recap paspor satu lomba: cap per tahap, halaman data, foto
+  /// dokumentasi, keputusan yang disematkan, hari tersibuk, dan kontribusi.
   Future<Map<String, dynamic>> lomba(String cardId) async {
     final card = Map<String, dynamic>.of(await db.get('''
-      SELECT c.*, t.name AS team_name FROM cards c LEFT JOIN teams t ON t.id = c.team_id WHERE c.id = ?
+      SELECT c.*, t.name AS team_name, t.logo_data AS team_logo FROM cards c LEFT JOIN teams t ON t.id = c.team_id WHERE c.id = ?
     ''', [cardId]));
-    final stages = await db.getAll(
-        'SELECT title, due_at, outcome FROM card_stages WHERE card_id = ? ORDER BY position, due_at', [cardId]);
+    final stages = await db.getAll('''
+      SELECT id, title, starts_at, due_at, outcome, updated_at FROM card_stages
+      WHERE card_id = ? ORDER BY position, due_at
+    ''', [cardId]);
     final counts = await db.get('''
       SELECT
         (SELECT COUNT(*) FROM tasks WHERE card_id = ?1 AND deleted_at IS NULL) AS task_total,
@@ -532,16 +557,41 @@ class RecapRepository {
       WHERE t.card_id = ? AND t.deleted_at IS NULL AND t.done_at IS NOT NULL AND t.done_by IS NOT NULL
       GROUP BY t.done_by ORDER BY n DESC LIMIT 5
     ''', [cardId]);
+    final members = await db.getAll('''
+      SELECT COALESCE(p.display_name, 'Anggota') AS name, m.role FROM team_members m
+      LEFT JOIN profiles p ON p.id = m.user_id
+      WHERE m.team_id = ? AND m.status = 'aktif'
+      ORDER BY m.role = 'ketua' DESC, m.joined_at LIMIT 8
+    ''', [card['team_id']]);
     final decision = await db.getOptional('''
-      SELECT body FROM notes WHERE card_id = ? AND kind = 'keputusan' AND deleted_at IS NULL
-      ORDER BY pinned_at IS NULL, created_at DESC LIMIT 1
+      SELECT n.body, n.created_at, n.pinned_at, COALESCE(p.display_name, 'Anggota') AS author
+      FROM notes n LEFT JOIN profiles p ON p.id = n.author_id
+      WHERE n.card_id = ? AND n.kind = 'keputusan' AND n.deleted_at IS NULL
+      ORDER BY n.pinned_at IS NULL, n.created_at DESC LIMIT 1
+    ''', [cardId]);
+    final photos = await db.getAll('''
+      SELECT thumb_data, title, created_at FROM files
+      WHERE card_id = ? AND deleted_at IS NULL AND thumb_data IS NOT NULL
+      ORDER BY category = 'dokumentasi' DESC, created_at DESC LIMIT 3
+    ''', [cardId]);
+    final busiest = await db.getOptional('''
+      SELECT date(done_at, 'localtime') AS d, COUNT(*) AS n FROM tasks
+      WHERE card_id = ? AND deleted_at IS NULL AND done_at IS NOT NULL
+      GROUP BY d ORDER BY n DESC, d DESC LIMIT 1
     ''', [cardId]);
     return {
       ...card,
       ...Map<String, dynamic>.of(counts),
       'stages': stages.map((r) => Map<String, dynamic>.of(r)).toList(),
       'people': people.map((r) => Map<String, dynamic>.of(r)).toList(),
+      'members': members.map((r) => Map<String, dynamic>.of(r)).toList(),
       'decision': decision?['body'],
+      'decision_at': decision?['created_at'],
+      'decision_by': decision?['author'],
+      'decision_pinned': decision?['pinned_at'] != null,
+      'photo_list': photos.map((r) => Map<String, dynamic>.of(r)).toList(),
+      'busiest_day': busiest?['d'],
+      'busiest_n': busiest?['n'],
     };
   }
 
@@ -560,7 +610,7 @@ class RecapRepository {
     final start = DateTime.utc(year).toIso8601String();
     final end = DateTime.utc(year + 1).toIso8601String();
     final lomba = await db.getAll('''
-      SELECT c.id, c.title, c.kind, c.status, c.result, c.result_rank
+      SELECT c.id, c.title, c.kind, c.status, c.result, c.result_rank, c.organizer, c.created_at, c.updated_at
       FROM cards c JOIN team_members m ON m.team_id = c.team_id AND m.user_id = ?1 AND m.status = 'aktif'
       WHERE c.deleted_at IS NULL AND julianday(c.created_at) >= julianday(?2) AND julianday(c.created_at) < julianday(?3)
       ORDER BY c.created_at
@@ -591,6 +641,14 @@ class RecapRepository {
             AND julianday(n.created_at) >= julianday(?2) AND julianday(n.created_at) < julianday(?3)) AS my_notes,
         (SELECT display_name FROM profiles WHERE id = ?1) AS my_name
     ''', [me, start, end]);
+    final photos = await db.getAll('''
+      SELECT f.thumb_data, f.title, c.title AS lomba FROM files f
+      JOIN cards c ON c.id = f.card_id
+      JOIN team_members m ON m.team_id = c.team_id AND m.user_id = ?1 AND m.status = 'aktif'
+      WHERE f.deleted_at IS NULL AND f.thumb_data IS NOT NULL AND c.deleted_at IS NULL
+        AND julianday(f.created_at) >= julianday(?2) AND julianday(f.created_at) < julianday(?3)
+      ORDER BY f.category = 'dokumentasi' DESC, f.created_at DESC LIMIT 2
+    ''', [me, start, end]);
     final perMonth = List<int>.filled(12, 0);
     for (final r in months) {
       final m = (r['m'] as num? ?? 0).toInt();
@@ -601,6 +659,7 @@ class RecapRepository {
       'lomba': lomba.map((r) => Map<String, dynamic>.of(r)).toList(),
       'per_month': perMonth,
       'mates': mates.map((r) => Map<String, dynamic>.of(r)).toList(),
+      'photo_list': photos.map((r) => Map<String, dynamic>.of(r)).toList(),
       ...Map<String, dynamic>.of(stats),
     };
   }
@@ -891,12 +950,40 @@ final templateRepo = TemplateRepository();
 
 class ReportRepository {
   /// Semua data lomba yang dibutuhkan laporan, dibaca dari HP (jalan offline).
+  /// Lomba yang sudah ada hasilnya dari semua timku, untuk portofolio prestasi.
+  Future<Rows> portfolio() async => (await db.getAll('''
+    SELECT c.id, c.title, c.organizer, c.kind, c.result, c.result_rank, c.status, c.report_meta, c.updated_at,
+           t.name AS team_name, m.role,
+           (SELECT MAX(s.due_at) FROM card_stages s WHERE s.card_id = c.id) AS last_due
+    FROM cards c
+    JOIN team_members m ON m.team_id = c.team_id AND m.user_id = ?
+    LEFT JOIN teams t ON t.id = c.team_id
+    WHERE c.deleted_at IS NULL AND (c.status = 'selesai' OR c.result IS NOT NULL)
+    ORDER BY COALESCE(last_due, c.updated_at) DESC
+  ''', [currentUserId])).map((r) => Map<String, dynamic>.of(r)).toList();
+
+  /// Kop dan penanda tangan bawaan tim (khusus ketua; aturan yang sama ada di server).
+  Future<void> setTeamReport(String teamId, {String? institutionName, String? institutionLogo, List<Signer>? signers,
+      bool clearLogo = false}) async {
+    final fields = <String, Object?>{
+      if (institutionName != null) 'institution_name': institutionName.trim().isEmpty ? null : institutionName.trim(),
+      if (institutionLogo != null || clearLogo) 'institution_logo': clearLogo ? null : institutionLogo,
+      if (signers != null) 'report_signers': encodeSigners(signers),
+    };
+    if (fields.isEmpty) return;
+    final sets = fields.keys.map((k) => '$k = ?').join(', ');
+    await db.execute('UPDATE teams SET $sets, updated_at = ? WHERE id = ?', [...fields.values, nowIso(), teamId]);
+  }
+
   Future<Map<String, dynamic>> gather(String cardId) async {
     Rows all(Iterable<Map<String, dynamic>> r) => r.map((x) => Map<String, dynamic>.of(x)).toList();
     final card = Map<String, dynamic>.of(await db.get('''
-      SELECT c.*, t.name AS team_name, t.logo_data AS team_logo
-      FROM cards c LEFT JOIN teams t ON t.id = c.team_id WHERE c.id = ?
-    ''', [cardId]));
+      SELECT c.*, t.name AS team_name, t.logo_data AS team_logo, t.institution_name, t.institution_logo,
+             t.report_signers AS team_signers,
+             EXISTS (SELECT 1 FROM team_members m WHERE m.team_id = c.team_id AND m.user_id = ?2
+                       AND m.status = 'aktif' AND m.role = 'ketua') AS i_lead
+      FROM cards c LEFT JOIN teams t ON t.id = c.team_id WHERE c.id = ?1
+    ''', [cardId, currentUserId]));
     final members = all(await db.getAll('''
       SELECT m.user_id AS id, p.display_name, m.role,
              EXISTS (SELECT 1 FROM card_participants cp WHERE cp.card_id = ?1 AND cp.user_id = m.user_id) AS ikut
@@ -919,7 +1006,8 @@ class ReportRepository {
       'team': team,
       'advisors': access.where((a) => a['role'] == 'pembimbing').toList(),
       'stages': all(await db.getAll(
-          'SELECT title, starts_at, due_at, outcome FROM card_stages WHERE card_id = ? ORDER BY position, due_at', [cardId])),
+          'SELECT title, starts_at, due_at, outcome, goal, criteria_table FROM card_stages WHERE card_id = ? ORDER BY position, due_at',
+          [cardId])),
       'categories': all(await db.getAll('''
         SELECT c.name, COUNT(t.id) AS total, SUM(CASE WHEN t.done_at IS NOT NULL THEN 1 ELSE 0 END) AS done
         FROM task_categories c LEFT JOIN tasks t ON t.category_id = c.id AND t.deleted_at IS NULL

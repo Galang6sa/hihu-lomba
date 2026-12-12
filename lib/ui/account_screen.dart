@@ -1,12 +1,19 @@
+import 'dart:io';
+
 import 'package:flutter/material.dart';
+import 'package:share_plus/share_plus.dart';
 import 'package:url_launcher/url_launcher.dart';
 
 import '../data/backend.dart';
 import '../data/repositories.dart';
 import '../services/push.dart';
+import '../services/links.dart';
+import '../services/pdf_export.dart';
 import '../services/reminders.dart';
+import '../services/upload_queue.dart';
 import '../update/update_check.dart';
 import 'battery_guide.dart';
+import 'export_pdf.dart';
 import 'kit.dart';
 import 'lomba_files.dart';
 import 'mascot.dart';
@@ -15,6 +22,7 @@ import 'recap.dart';
 import 'sync_sheet.dart';
 import 'teams_screen.dart';
 import 'theme.dart';
+import 'tutorial.dart';
 import 'widgets.dart';
 
 /// Kunci pengaturan tampilan: 'sistem' (bawaan), 'terang', atau 'gelap'.
@@ -104,6 +112,22 @@ class _AccountScreenState extends State<AccountScreen> with WidgetsBindingObserv
     if (picked != null) await _setReminder(settingReminderHour, '$picked');
   }
 
+  Future<void> _pickSummary(String? current) async {
+    final picked = await showOptionsSheet<String>(
+      context,
+      title: 'Ringkasan pagi',
+      message: 'Satu notifikasi tenang berisi tenggat hari itu, tugas yang lewat, dan tahap yang dekat. '
+          'Hari tanpa apa-apa tidak dikirim.',
+      options: [
+        for (final h in const ['5', '6', '7', '8'])
+          SheetOption(h, 'Jam ${_hourLabel(int.parse(h))}', Icons.wb_sunny_rounded,
+              tone: (current ?? '6') == h ? Tone.lime : Tone.neutral),
+        SheetOption('mati', 'Matikan ringkasan', Icons.notifications_off_rounded, tone: current == 'mati' ? Tone.lime : Tone.neutral),
+      ],
+    );
+    if (picked != null) await _setReminder(settingMorningSummary, picked);
+  }
+
   Future<void> _checkUpdate() async {
     if (githubRepo.isEmpty || appBuild == 0) {
       showMessage(context, 'Cek pembaruan hanya ada di APK dari GitHub Releases.');
@@ -124,13 +148,55 @@ class _AccountScreenState extends State<AccountScreen> with WidgetsBindingObserv
     }
   }
 
+  /// Laporan masalah lewat WA, email, atau app lain (lewat menu bagikan HP),
+  /// lengkap dengan info diagnosa. Tidak perlu akun GitHub.
   Future<void> _report() async {
-    final uri = Uri.parse('https://github.com/$githubRepo/issues/new').replace(queryParameters: {
-      'title': 'Masalah: ',
-      'body': 'Apa yang terjadi:\n\nLangkah sebelum masalah muncul:\n\n---\nBuild $appBuild',
-    });
-    final ok = await launchUrl(uri, mode: LaunchMode.externalApplication);
-    if (!ok && mounted) showMessage(context, 'Tidak bisa membuka GitHub');
+    final what = await askText(
+      context,
+      title: 'Laporkan masalah',
+      message: 'Ceritakan apa yang terjadi dan langkah sebelum masalah muncul. Info diagnosa ditambahkan otomatis.',
+      hint: 'Mis. RAB tidak tersimpan setelah menekan Simpan',
+      maxLines: 5,
+      confirm: 'Lanjut kirim',
+    );
+    if (what == null || !mounted) return;
+    final status = db.currentStatus;
+    final pending = await pendingUploadCount();
+    final text = [
+      'Laporan masalah Hihu Lomba',
+      what.trim(),
+      '',
+      '--- Info diagnosa ---',
+      'Build: $appBuild',
+      'Sinkron: ${status.connected ? 'tersambung' : 'tidak tersambung'}${status.anyError == null ? '' : ' (error: ${status.anyError})'}',
+      'Perubahan belum terkirim: $pending',
+      'Antrean unggah: ${uploadQueue.jobs.value.length}',
+      if (lastUiError != null) 'Error tampilan terakhir: $lastUiError',
+    ].join('\n');
+    await SharePlus.instance.share(ShareParams(text: text, subject: 'Laporan masalah Hihu Lomba'));
+  }
+
+  Future<void> _portfolio() async {
+    final name = await todayRepo.watchMyName().first;
+    final rows = await reportRepo.portfolio();
+    if (!mounted) return;
+    if (rows.isEmpty) {
+      showMessage(context, 'Belum ada lomba yang selesai. Tandai hasil lomba dulu di halaman lombanya.');
+      return;
+    }
+    File? file;
+    final ok = await runAction(context, () async => file = await buildPortfolioPdf(name: name ?? 'Saya', rows: rows));
+    if (ok && file != null && mounted) await showPdfReady(context, file!);
+  }
+
+  Future<void> _privacy() async {
+    final link = privacyLink();
+    if (link == null) {
+      showMessage(context, 'Halaman privasi belum tersedia di build ini');
+      return;
+    }
+    final ok = await launchUrl(Uri.parse(link), mode: LaunchMode.externalApplication);
+    if (!ok && mounted) showMessage(context, 'Tidak bisa membuka halaman privasi');
   }
 
   Future<void> _clearOffline() async {
@@ -161,7 +227,7 @@ class _AccountScreenState extends State<AccountScreen> with WidgetsBindingObserv
               ),
             ),
             const SizedBox(height: 14),
-            Text('Akun', style: context.tt.displayLarge),
+            Text('Profil & pengaturan', style: context.tt.displayLarge),
             const SizedBox(height: 16),
 
             // Profil
@@ -297,6 +363,17 @@ class _AccountScreenState extends State<AccountScreen> with WidgetsBindingObserv
             ),
 
             // Tampilan
+            const SizedBox(height: 10),
+            FlatCard(
+              padding: EdgeInsets.zero,
+              child: _Row(
+                icon: Icons.workspace_premium_rounded,
+                tone: Tone.lime,
+                title: 'Portofolio prestasi (PDF)',
+                subtitle: 'Semua lomba selesai milikmu, untuk SKPI, beasiswa, atau CV',
+                onTap: _portfolio,
+              ),
+            ),
             const SectionTitle('Tampilan'),
             Live<String?>(
               stream: () => accountRepo.watchSetting(settingTheme),
@@ -374,6 +451,19 @@ class _AccountScreenState extends State<AccountScreen> with WidgetsBindingObserv
                             subtitle: _hourLabel(hour),
                             divider: true,
                             onTap: () => _pickHour(hour),
+                          ),
+                          Live<String?>(
+                            stream: () => accountRepo.watchSetting(settingMorningSummary),
+                            builder: (context, summary) => _Row(
+                              icon: Icons.wb_sunny_rounded,
+                              tone: summary == 'mati' ? Tone.neutral : Tone.lime,
+                              title: 'Ringkasan pagi',
+                              subtitle: summary == 'mati'
+                                  ? 'Mati'
+                                  : 'Jam ${_hourLabel(int.tryParse(summary ?? '') ?? 6)}, hanya di hari yang ada tenggat',
+                              divider: true,
+                              onTap: () => _pickSummary(summary),
+                            ),
                           ),
                           _Row(
                             icon: Icons.event_repeat_rounded,
@@ -471,15 +561,30 @@ class _AccountScreenState extends State<AccountScreen> with WidgetsBindingObserv
                       : null,
                   onTap: _checkingUpdate ? null : _checkUpdate,
                 ),
-                if (githubRepo.isNotEmpty)
-                  _Row(
-                    icon: Icons.bug_report_rounded,
-                    tone: Tone.coral,
-                    title: 'Laporkan masalah',
-                    subtitle: 'Buka formulir laporan di GitHub',
-                    divider: true,
-                    onTap: _report,
-                  ),
+                _Row(
+                  icon: Icons.bug_report_rounded,
+                  tone: Tone.coral,
+                  title: 'Laporkan masalah',
+                  subtitle: 'Kirim lewat WA, email, atau app lain',
+                  divider: true,
+                  onTap: _report,
+                ),
+                _Row(
+                  icon: Icons.swipe_rounded,
+                  tone: Tone.blue,
+                  title: 'Tips gestur',
+                  subtitle: 'Geser tugas, tahan lama, dan tombol +',
+                  divider: true,
+                  onTap: () => showGestureTutorial(context),
+                ),
+                _Row(
+                  icon: Icons.privacy_tip_rounded,
+                  tone: Tone.lavender,
+                  title: 'Kebijakan privasi',
+                  subtitle: 'Data apa yang disimpan dan siapa yang bisa melihat',
+                  divider: true,
+                  onTap: _privacy,
+                ),
               ]),
             ),
             const SizedBox(height: 28),

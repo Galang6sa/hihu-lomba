@@ -120,6 +120,7 @@ class _CardsScreenState extends State<CardsScreen> {
                     index: 0,
                     child: ScreenTitle(
                       'Lomba',
+                      trailing: [if (all.isNotEmpty) PickButton<Rec>(controller: _selection), const ProfileButton()],
                       subtitle: all.isEmpty ? 'Belum ada lomba' : '$active aktif dari $teams tim · tahan lama untuk memilih',
                     ),
                   ),

@@ -60,7 +60,7 @@ class _TeamsScreenState extends State<TeamsScreen> {
             children: [
               Appear(
                 index: 0,
-                child: ScreenTitle('Tim', subtitle: teams.isEmpty ? null : '${teams.length} tim'),
+                child: ScreenTitle('Tim', subtitle: teams.isEmpty ? null : '${teams.length} tim', trailing: [if (teams.isNotEmpty) PickButton<Rec>(controller: _selection), const ProfileButton()]),
               ),
               const SizedBox(height: 14),
               // Aksi langsung terlihat, bukan tersembunyi di menu.
@@ -145,6 +145,11 @@ class _TeamFolder extends StatelessWidget {
       onTap: () => openTeam(context, team['id'] as String),
       semanticLabel: 'Buka tim $name',
       child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+        // Foto/logo tim tampil di daftar, bukan hanya di halaman tim.
+        if (team['logo_data'] != null) ...[
+          LogoBadge(data: team['logo_data'] as String?, size: 40, radius: 12, fallback: const SizedBox.shrink()),
+          const SizedBox(height: 10),
+        ],
         Text(name, maxLines: 2, overflow: TextOverflow.ellipsis, style: context.tt.titleLarge?.copyWith(color: fg)),
         const SizedBox(height: 4),
         Text(

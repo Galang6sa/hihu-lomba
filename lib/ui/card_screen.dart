@@ -8,17 +8,20 @@ import '../domain/guidebook_import.dart';
 import '../domain/labels.dart';
 import '../domain/progress.dart';
 import '../domain/schedule.dart';
+import '../domain/stages.dart';
 import '../domain/templates.dart';
 import '../domain/text_clean.dart';
 import '../services/device_actions.dart';
 import '../services/links.dart';
 import 'calendar_picker.dart';
+import 'budget_screen.dart';
 import 'export_pdf.dart';
 import 'flows.dart';
 import 'import_ai.dart';
 import 'kit.dart';
 import 'lomba_extras.dart';
 import 'lomba_files.dart';
+import 'todo_ai.dart';
 import 'manage.dart';
 import 'mascot.dart';
 import 'parts.dart';
@@ -27,6 +30,7 @@ import 'recap.dart';
 import 'timeline_screen.dart';
 import 'reminder_prompt.dart';
 import 'sync_sheet.dart';
+import 'task_sheet.dart';
 import 'selection.dart';
 import 'theme.dart';
 import 'visuals.dart';
@@ -38,10 +42,17 @@ import 'widgets.dart';
 ///  * anggota tim  : semuanya, termasuk mengundang pembimbing/tamu
 ///  * tamu         : menulis di card ini (to-do, catatan, tahap), tanpa mengundang
 ///  * pembimbing   : membaca + komentar/masukan
+/// Urutan tab halaman lomba.
+const cardTabSummary = 0, cardTabTodo = 1, cardTabFiles = 2, cardTabNotes = 3;
+
 class CardScreen extends StatelessWidget {
-  const CardScreen({super.key, required this.cardId});
+  const CardScreen({super.key, required this.cardId, this.initialTab = cardTabSummary, this.focusTaskId});
 
   final String cardId;
+  final int initialTab;
+
+  /// Tugas yang langsung ditampilkan (dari notifikasi).
+  final String? focusTaskId;
 
   @override
   Widget build(BuildContext context) {
@@ -90,6 +101,8 @@ class CardScreen extends StatelessWidget {
               stream: () => teamRepo.watchMyRole(teamId),
               builder: (context, teamRole) => _CardView(
                 card: card,
+                initialTab: initialTab,
+                focusTaskId: focusTaskId,
                 role: role ?? (waitingSync && mine ? 'anggota' : null),
                 waitingSync: waitingSync,
                 isLeader: teamRole == 'ketua',
@@ -103,9 +116,18 @@ class CardScreen extends StatelessWidget {
 }
 
 class _CardView extends StatelessWidget {
-  const _CardView({required this.card, required this.role, this.waitingSync = false, this.isLeader = false});
+  const _CardView({
+    required this.card,
+    required this.role,
+    this.waitingSync = false,
+    this.isLeader = false,
+    this.initialTab = cardTabSummary,
+    this.focusTaskId,
+  });
 
   final Map<String, dynamic> card;
+  final int initialTab;
+  final String? focusTaskId;
 
   /// Ketua tim: boleh memindahkan lomba ke tempat sampah.
   final bool isLeader;
@@ -127,27 +149,14 @@ class _CardView extends StatelessWidget {
     final choice = await showOptionsSheet<String>(
       context,
       title: card['title'] as String? ?? 'Lomba',
+      message: 'Berkas, jadwal, dana, ekspor, dan undangan ada di baris pintasan di bawah judul.',
       options: [
-        const SheetOption('summary', 'Bagikan ringkasan ke WA', Icons.send_rounded,
-            subtitle: 'Tahap, progres, dan tugas yang belum beres', tone: Tone.lime),
-        const SheetOption('timeline', 'Jadwal (Gantt dan kalender)', Icons.view_timeline_rounded, tone: Tone.blue),
-        const SheetOption('calendar', 'Tambah ke kalender HP', Icons.event_available_rounded,
-            subtitle: 'Pilih tahap dan tugas, atau semuanya', tone: Tone.blue),
-        if (role != null)
-          const SheetOption('pdf', 'Ekspor PDF', Icons.picture_as_pdf_rounded,
-              subtitle: 'Laporan LPJ/SKPI atau proposal bantuan dana', tone: Tone.coral),
         const SheetOption('recap', 'Putar recap', Icons.auto_awesome_rounded, subtitle: 'Animasi perjalanan lomba ini', tone: Tone.lavender),
         if (guidebook != null && guidebook.isNotEmpty)
           const SheetOption('guidebook', 'Buka guidebook', Icons.open_in_new_rounded, tone: Tone.blue),
         if (_canWrite)
           const SheetOption('import', 'Isi dari guidebook (AI)', Icons.auto_fix_high_rounded,
               subtitle: 'Tahapan, persyaratan, kriteria, hadiah', tone: Tone.lime),
-        if (_isMember && !_archived) ...[
-          const SheetOption('invite_pembimbing', 'Undang pembimbing', Icons.school_rounded,
-              subtitle: 'Bisa membaca dan memberi masukan', tone: Tone.lavender),
-          const SheetOption('invite_tamu', 'Undang tamu', Icons.person_add_alt_1_rounded,
-              subtitle: 'Orang luar tim yang ikut lomba ini saja', tone: Tone.lavender),
-        ],
         if (_canWrite)
           const SheetOption('rename', 'Ganti nama lomba', Icons.edit_rounded, tone: Tone.blue),
         if (_canWrite) const SheetOption('logo', 'Logo lomba', Icons.image_rounded),
@@ -230,10 +239,9 @@ class _CardView extends StatelessWidget {
   Widget build(BuildContext context) {
     final hc = context.hc;
     final pinned = asInt(card['pinned']) == 1;
-    final kind = kindVisual(card['kind'] as String?);
-    final status = card['status'] as String?;
     return DefaultTabController(
-      length: 3,
+      length: 4,
+      initialIndex: initialTab.clamp(0, 3),
       child: Scaffold(
         body: SafeArea(
           bottom: false,
@@ -281,12 +289,15 @@ class _CardView extends StatelessWidget {
                 ),
               ]),
             ),
-            const SizedBox(height: 8),
-            PillRow(children: [
-              Tag(cardKindLabels[card['kind']] ?? 'Lomba', tone: kind.tone, icon: kind.icon),
-              Tag(cardStatusLabels[status] ?? '', tone: statusVisual(status).tone, icon: statusVisual(status).icon),
-              if (card['team_name'] != null) Tag(card['team_name'] as String, icon: Icons.groups_rounded),
-            ]),
+            const SizedBox(height: 10),
+            // Pintasan: aksi yang sering dipakai, selalu terlihat di semua tab.
+            Builder(builder: (context) => _Shortcuts(
+                  card: card,
+                  role: role,
+                  canWrite: _canWrite,
+                  isMember: _isMember && !_archived,
+                  onFiles: () => DefaultTabController.of(context).animateTo(cardTabFiles),
+                )),
             if (_archived || role == 'pembimbing' || role == null || role == 'tamu' || waitingSync)
               Padding(
                 padding: const EdgeInsets.fromLTRB(hPage, 12, hPage, 0),
@@ -322,10 +333,11 @@ class _CardView extends StatelessWidget {
                         stream: () => taskRepo.watchTasks(_cardId),
                         builder: (context, tasks) {
                           final open = tasks.where((t) => t['done_at'] == null).length;
-                          return Text(open == 0 ? 'To-do' : 'To-do · $open');
+                          return Text(open == 0 ? 'Tugas' : 'Tugas · $open');
                         },
                       ),
                     ),
+                    const Tab(height: 42, text: 'Berkas'),
                     const Tab(height: 42, text: 'Catatan'),
                   ],
                 ),
@@ -340,7 +352,14 @@ class _CardView extends StatelessWidget {
                   isMember: _isMember && !_archived,
                   isAdvisor: role == 'pembimbing' && !_archived,
                 ),
-                _TasksTab(cardId: _cardId, teamId: _teamId, readOnly: !_canWrite),
+                _TasksTab(
+                  cardId: _cardId,
+                  teamId: _teamId,
+                  readOnly: !_canWrite,
+                  currentStageId: card['current_stage_id'] as String?,
+                  focusTaskId: focusTaskId,
+                ),
+                FilesBrowser(cardId: _cardId, teamId: _teamId, readOnly: !_canWrite, embedded: true),
                 _NotesTab(
                   cardId: _cardId,
                   teamId: _teamId,
@@ -353,6 +372,57 @@ class _CardView extends StatelessWidget {
         ),
       ),
     );
+  }
+}
+
+/// Baris pintasan di bawah judul lomba (terlihat di semua tab).
+class _Shortcuts extends StatelessWidget {
+  const _Shortcuts({
+    required this.card,
+    required this.role,
+    required this.canWrite,
+    required this.isMember,
+    required this.onFiles,
+  });
+
+  final Map<String, dynamic> card;
+  final String? role;
+  final bool canWrite;
+  final bool isMember;
+  final VoidCallback onFiles;
+
+  String get _id => card['id'] as String;
+  String get _teamId => card['team_id'] as String;
+
+  Future<void> _invite(BuildContext context) async {
+    final kind = await showOptionsSheet<String>(
+      context,
+      title: 'Undang ke lomba ini',
+      options: const [
+        SheetOption('pembimbing', 'Pembimbing', Icons.school_rounded,
+            subtitle: 'Bisa membaca dan memberi masukan', tone: Tone.lavender),
+        SheetOption('tamu', 'Tamu', Icons.person_add_alt_1_rounded,
+            subtitle: 'Orang luar tim yang ikut lomba ini saja', tone: Tone.lavender),
+      ],
+    );
+    if (kind != null && context.mounted) await inviteToCard(context, teamId: _teamId, cardId: _id, kind: kind);
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    Widget chip(IconData icon, String label, VoidCallback onTap) =>
+        PillButton(label: label, icon: icon, kind: PillKind.soft, onPressed: onTap);
+    return PillRow(children: [
+      chip(Icons.folder_rounded, 'Berkas', onFiles),
+      if (canWrite) chip(Icons.auto_awesome_rounded, 'To-do AI', () => openTodoAi(context, _id)),
+      chip(Icons.view_timeline_rounded, 'Jadwal', () => openTimeline(context, cardId: _id, title: card['title'] as String?)),
+      if (role != null) chip(Icons.payments_rounded, 'Dana', () => openBudget(context, cardId: _id, canEdit: canWrite)),
+      if (role != null)
+        chip(Icons.picture_as_pdf_rounded, 'Ekspor PDF', () => openExportPdf(context, cardId: _id, canSave: canWrite)),
+      if (isMember) chip(Icons.person_add_alt_1_rounded, 'Undang', () => _invite(context)),
+      chip(Icons.event_available_rounded, 'Kalender HP', () => addToPhoneCalendarFlow(context, cardId: _id)),
+      chip(Icons.send_rounded, 'Bagikan', () => shareLombaSummary(context, _id)),
+    ]);
   }
 }
 
@@ -598,14 +668,28 @@ class _SummaryTab extends StatelessWidget {
         builder: (context, stages) => Live<Rows>(
           stream: () => taskRepo.watchTasks(_cardId),
           builder: (context, tasks) {
-            final progress = computeProgress(stages: stages, tasks: tasks);
+            final progress = computeProgress(
+              stages: stages,
+              tasks: tasks,
+              currentStageId: card['current_stage_id'] as String?,
+            );
+            final kind = kindVisual(card['kind'] as String?);
             return ListView(
               padding: const EdgeInsets.fromLTRB(hPage, 10, hPage, 40),
               children: [
+                Padding(
+                  padding: const EdgeInsets.only(bottom: 10),
+                  child: Wrap(spacing: 6, runSpacing: 6, children: [
+                    Tag(cardKindLabels[card['kind']] ?? 'Lomba', tone: kind.tone, icon: kind.icon),
+                    Tag(cardStatusLabels[status] ?? '', tone: statusVisual(status).tone, icon: statusVisual(status).icon),
+                    if (card['team_name'] != null) Tag(card['team_name'] as String, icon: Icons.groups_rounded),
+                  ]),
+                ),
                 Appear(
                   index: 0,
                   child: _ProgressHero(card: card, progress: progress, tasks: tasks, readOnly: readOnly),
                 ),
+                _CurrentStageCard(card: card, stages: stages, tasks: tasks, readOnly: readOnly),
                 _ReadinessCard(
                   cardId: _cardId,
                   teamId: card['team_id'] as String,
@@ -632,34 +716,6 @@ class _SummaryTab extends StatelessWidget {
                     ]),
                   ),
                 ],
-                const SectionTitle('Status'),
-                Appear(
-                  index: 1,
-                  child: _StatusStepper(
-                    status: status,
-                    onChange: readOnly ? null : (s) => _changeStatus(context, s),
-                  ),
-                ),
-                const SectionTitle('Objektif'),
-                Appear(
-                  index: 2,
-                  child: FlatCard(
-                    padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 4),
-                    child: Column(children: [
-                      _FieldRow(card: card, column: 'target', label: 'Target', hint: 'Mis. lolos final, juara 1',
-                          icon: Icons.flag_rounded, tone: Tone.lime, onEdit: readOnly ? null : _editField),
-                      _FieldRow(card: card, column: 'main_idea', label: 'Ide atau judul utama', hint: 'Satu kalimat',
-                          icon: Icons.lightbulb_rounded, tone: Tone.lavender, onEdit: readOnly ? null : _editField),
-                      _FieldRow(card: card, column: 'criteria', label: 'Catatan kriteria', hint: 'Hal penting dari juri',
-                          icon: Icons.checklist_rounded, tone: Tone.blue, onEdit: readOnly ? null : _editField),
-                      _FieldRow(card: card, column: 'organizer', label: 'Penyelenggara', hint: 'Mis. BEM Universitas X',
-                          icon: Icons.apartment_rounded, tone: Tone.neutral, onEdit: readOnly ? null : _editField),
-                      _FieldRow(card: card, column: 'guidebook_url', label: 'Link guidebook', hint: 'Tempel link PDF/Drive',
-                          icon: Icons.link_rounded, tone: Tone.coral, onEdit: readOnly ? null : _editField, last: true),
-                    ]),
-                  ),
-                ),
-                ObjectiveTables(card: card, canEdit: !readOnly),
                 SectionTitle(
                   'Timeline',
                   count: stages.isEmpty ? null : stages.length,
@@ -706,8 +762,35 @@ class _SummaryTab extends StatelessWidget {
                           ]),
                         ),
                 ),
+                const SectionTitle('Status'),
+                Appear(
+                  index: 1,
+                  child: _StatusStepper(
+                    status: status,
+                    onChange: readOnly ? null : (s) => _changeStatus(context, s),
+                  ),
+                ),
+                const SectionTitle('Detail lomba'),
+                Appear(
+                  index: 2,
+                  child: FlatCard(
+                    padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 4),
+                    child: Column(children: [
+                      _FieldRow(card: card, column: 'target', label: 'Target', hint: 'Mis. lolos final, juara 1',
+                          icon: Icons.flag_rounded, tone: Tone.lime, onEdit: readOnly ? null : _editField),
+                      _FieldRow(card: card, column: 'main_idea', label: 'Ide atau judul utama', hint: 'Satu kalimat',
+                          icon: Icons.lightbulb_rounded, tone: Tone.lavender, onEdit: readOnly ? null : _editField),
+                      _FieldRow(card: card, column: 'criteria', label: 'Catatan kriteria', hint: 'Hal penting dari juri',
+                          icon: Icons.checklist_rounded, tone: Tone.blue, onEdit: readOnly ? null : _editField),
+                      _FieldRow(card: card, column: 'organizer', label: 'Penyelenggara', hint: 'Mis. BEM Universitas X',
+                          icon: Icons.apartment_rounded, tone: Tone.neutral, onEdit: readOnly ? null : _editField),
+                      _FieldRow(card: card, column: 'guidebook_url', label: 'Link guidebook', hint: 'Tempel link PDF/Drive',
+                          icon: Icons.link_rounded, tone: Tone.coral, onEdit: readOnly ? null : _editField, last: true),
+                    ]),
+                  ),
+                ),
+                ObjectiveTables(card: card, canEdit: !readOnly),
                 _ReviewSection(cardId: _cardId, teamId: card['team_id'] as String, isAdvisor: isAdvisor),
-                FilesSection(cardId: _cardId, teamId: card['team_id'] as String, readOnly: readOnly),
                 if (isMember) PollsSection(cardId: _cardId, teamId: card['team_id'] as String, canEdit: true),
                 _PeopleSection(cardId: _cardId, teamId: card['team_id'] as String, canManage: canManagePeople),
               ],
@@ -716,6 +799,157 @@ class _SummaryTab extends StatelessWidget {
         ),
       ),
     );
+  }
+}
+
+/// Fokus tahap aktif: goal, kriteria penilaian khusus tahap, dan berkas
+/// wajibnya. Tahap aktif dipilih otomatis dari tanggal, bisa diganti manual.
+class _CurrentStageCard extends StatelessWidget {
+  const _CurrentStageCard({required this.card, required this.stages, required this.tasks, required this.readOnly});
+
+  final Map<String, dynamic> card;
+  final Rows stages;
+  final Rows tasks;
+  final bool readOnly;
+
+  String get _cardId => card['id'] as String;
+
+  Future<void> _choose(BuildContext context, CurrentStage pick) async {
+    final choice = await showOptionsSheet<String>(
+      context,
+      title: 'Tahap aktif',
+      message: 'Tahap aktif menentukan fokus To-do, kartu Tahap sekarang di Hari ini, dan cek kesiapan.',
+      options: [
+        SheetOption('', 'Otomatis dari tanggal', Icons.auto_mode_rounded,
+            subtitle: pick.manual ? null : 'Sedang dipakai', tone: Tone.blue),
+        for (final s in orderStages(stages))
+          SheetOption(
+            s['id'] as String,
+            s['title'] as String? ?? 'Tahap',
+            Icons.flag_rounded,
+            subtitle: stageStateLabels[stageState(s)],
+            tone: s['id'] == pick.id ? Tone.lime : Tone.neutral,
+          ),
+      ],
+    );
+    if (choice == null || !context.mounted) return;
+    await runAction(context, () => taskRepo.setCurrentStage(_cardId, choice.isEmpty ? null : choice));
+  }
+
+  Future<void> _editGoal(BuildContext context, Map<String, dynamic> stage) async {
+    final value = await askText(
+      context,
+      title: 'Goal tahap ${stage['title'] ?? ''}',
+      message: 'Target tim untuk tahap ini, mis. "Abstrak lolos 50 besar" atau "Slide final siap H-2".',
+      initial: stage['goal'] as String?,
+      maxLines: 3,
+    );
+    if (value != null && context.mounted) {
+      await runAction(context, () => taskRepo.setStageGoal(stage['id'] as String, value));
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final hc = context.hc;
+    final pick = pickCurrentStage(stages, manualId: card['current_stage_id'] as String?);
+    final stage = pick.stage;
+    if (stage == null) return const SizedBox.shrink();
+    final id = stage['id'] as String;
+    final goal = (stage['goal'] as String? ?? '').trim();
+    final due = parseTime(stage['due_at']);
+    final reqs = tasks.where((t) => t['stage_id'] == id && asInt(t['requires_attachment']) == 1).toList();
+    final attached = reqs.where((t) => t['done_at'] != null).length;
+    return Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+      SectionTitle(
+        'Tahap sekarang',
+        action: readOnly || stages.length < 2 ? null : 'Ganti',
+        onAction: readOnly || stages.length < 2 ? null : () => _choose(context, pick),
+      ),
+      FlatCard(
+        padding: const EdgeInsets.all(14),
+        child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+          Wrap(spacing: 6, runSpacing: 6, children: [
+            Tag(pick.manual ? 'Dipilih manual' : 'Otomatis dari tanggal', icon: pick.manual ? Icons.push_pin_rounded : Icons.auto_mode_rounded),
+            if (pick.waiting) const Tag('Menunggu hasil', tone: Tone.coral, strong: true),
+            if (due != null && !pick.waiting) Tag('${formatPeriod(parseTime(stage['starts_at']), due)} · ${relativeDays(due)}', tone: dueTone(due)),
+          ]),
+          const SizedBox(height: 10),
+          Text(stage['title'] as String? ?? 'Tahap', style: context.tt.titleLarge),
+          if (pick.waiting)
+            Padding(
+              padding: const EdgeInsets.only(top: 4),
+              child: Text('Deadline sudah lewat. Tandai lolos atau gugur di Timeline begitu hasilnya diumumkan.',
+                  style: context.tt.bodySmall?.copyWith(color: hc.ink2)),
+            ),
+          const SizedBox(height: 12),
+          Pressable(
+            onTap: readOnly ? null : () => _editGoal(context, stage),
+            semanticLabel: 'Goal tahap',
+            child: Container(
+              width: double.infinity,
+              padding: const EdgeInsets.all(12),
+              decoration: BoxDecoration(color: hc.tone(Tone.lime).soft, borderRadius: BorderRadius.circular(16)),
+              child: Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                Icon(Icons.flag_rounded, size: 20, color: hc.tone(Tone.lime).ink),
+                const SizedBox(width: 10),
+                Expanded(
+                  child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                    Text('Goal tahap ini', style: context.tt.labelMedium?.copyWith(color: hc.tone(Tone.lime).ink)),
+                    const SizedBox(height: 2),
+                    Text(
+                      goal.isNotEmpty ? goal : (readOnly ? 'Belum diisi' : 'Ketuk untuk menulis target tim di tahap ini'),
+                      style: context.tt.bodyMedium?.copyWith(color: goal.isNotEmpty ? hc.ink : hc.ink3),
+                    ),
+                  ]),
+                ),
+                if (!readOnly) Icon(Icons.edit_rounded, size: 18, color: hc.tone(Tone.lime).ink),
+              ]),
+            ),
+          ),
+          const SizedBox(height: 14),
+          Text('Kriteria penilaian tahap ini', style: context.tt.titleSmall),
+          const SizedBox(height: 6),
+          CriteriaTable(
+            title: 'Kriteria penilaian tahap ini',
+            raw: stage['criteria_table'] as String?,
+            canEdit: !readOnly,
+            withTitle: false,
+            emptyText: 'Tahap ini dinilai dengan kriteria berbeda? Tambahkan di sini supaya tidak tercampur dengan tahap lain.',
+            onSave: (rows) => taskRepo.setStageCriteria(id, rows),
+          ),
+          if (reqs.isNotEmpty) ...[
+            const SizedBox(height: 10),
+            Text('Berkas wajib tahap ini · $attached/${reqs.length} terlampir', style: context.tt.titleSmall),
+            const SizedBox(height: 6),
+            for (final t in reqs)
+              Padding(
+                padding: const EdgeInsets.only(bottom: 4),
+                child: Row(children: [
+                  Icon(
+                    t['done_at'] != null ? Icons.check_circle_rounded : Icons.radio_button_unchecked_rounded,
+                    size: 18,
+                    color: t['done_at'] != null ? hc.tone(Tone.lime).strong : hc.ink3,
+                  ),
+                  const SizedBox(width: 8),
+                  Expanded(child: Text(t['title'] as String? ?? '', style: context.tt.bodyMedium)),
+                  if (t['done_at'] == null && !readOnly)
+                    TextButton(
+                      onPressed: () => attachFlow(
+                        context,
+                        cardId: _cardId,
+                        teamId: card['team_id'] as String,
+                        taskId: t['id'] as String,
+                        title: t['title'] as String? ?? '',
+                      ),
+                      child: const Text('Lampirkan'),
+                    ),
+                ]),
+              ),
+          ],
+        ]),
+      ),
+    ]);
   }
 }
 
@@ -1076,6 +1310,9 @@ class _StageRow extends StatelessWidget {
       options: [
         SheetOption('date', due == null ? 'Atur tanggal' : 'Ubah tanggal', Icons.date_range_rounded,
             subtitle: 'Satu tanggal atau periode (mis. 7–14 Sep)', tone: Tone.blue),
+        if (!current) const SheetOption('active', 'Jadikan tahap aktif', Icons.my_location_rounded,
+            subtitle: 'Fokus To-do dan kartu Hari ini pindah ke tahap ini', tone: Tone.lime),
+        const SheetOption('goal', 'Atur goal tahap', Icons.flag_rounded, subtitle: 'Target tim untuk tahap ini'),
         if (outcome != 'lolos') const SheetOption('lolos', 'Tandai lolos', Icons.check_circle_rounded, tone: Tone.lime),
         if (outcome != 'gugur') const SheetOption('gugur', 'Tandai gugur', Icons.cancel_rounded, tone: Tone.coral),
         if (outcome != null) const SheetOption('reset', 'Belum ada hasil', Icons.radio_button_unchecked_rounded),
@@ -1099,6 +1336,11 @@ class _StageRow extends StatelessWidget {
           final ok = await runAction(context, () => taskRepo.setStageSchedule(id, picked.$1, picked.$2));
           if (ok && context.mounted) await askReminderPermissionOnce(context);
         }
+      case 'active':
+        await runAction(context, () => taskRepo.setCurrentStage(cardId, id), success: '"$title" jadi tahap aktif');
+      case 'goal':
+        final goal = await askText(context, title: 'Goal tahap $title', initial: stage['goal'] as String?, maxLines: 3);
+        if (goal != null && context.mounted) await runAction(context, () => taskRepo.setStageGoal(id, goal));
       case 'calendar':
         await runAction(context, () => addToCalendar(title: '$title · $cardTitle', start: due!, details: 'Deadline tahap lomba'));
       case 'alarm':
@@ -1179,6 +1421,12 @@ class _StageRow extends StatelessWidget {
                   stage['title'] as String? ?? '',
                   style: context.tt.titleSmall?.copyWith(color: outcome == null || current ? hc.ink : hc.ink2),
                 ),
+                if ((stage['goal'] as String? ?? '').trim().isNotEmpty)
+                  Padding(
+                    padding: const EdgeInsets.only(top: 2),
+                    child: Text('Goal: ${(stage['goal'] as String).trim()}',
+                        maxLines: 2, overflow: TextOverflow.ellipsis, style: context.tt.bodySmall?.copyWith(color: hc.ink2)),
+                  ),
                 const SizedBox(height: 6),
                 Wrap(spacing: 6, runSpacing: 6, children: [
                   if (due != null)
@@ -1191,6 +1439,7 @@ class _StageRow extends StatelessWidget {
                   if (outcome != null)
                     Tag(stageOutcomeLabels[outcome] ?? outcome, tone: outcome == 'lolos' ? Tone.lime : Tone.coral, strong: true),
                   if (current && outcome == null) const Tag('Sekarang', tone: Tone.blue, strong: true),
+                  if (stageState(stage) == StageState.menungguHasil) const Tag('Menunggu hasil', tone: Tone.coral),
                 ]),
               ]),
             ),
@@ -1371,11 +1620,17 @@ class _PeopleSection extends StatelessWidget {
 enum _TaskFilter { semua, punyaku, tanpaPj }
 
 class _TasksTab extends StatefulWidget {
-  const _TasksTab({required this.cardId, required this.teamId, required this.readOnly});
+  const _TasksTab({required this.cardId, required this.teamId, required this.readOnly, this.currentStageId, this.focusTaskId});
 
   final String cardId;
   final String teamId;
   final bool readOnly;
+
+  /// Tahap aktif pilihan manual (cards.current_stage_id).
+  final String? currentStageId;
+
+  /// Tugas dari notifikasi: semua tahap ditampilkan dan pilihannya langsung dibuka.
+  final String? focusTaskId;
 
   @override
   State<_TasksTab> createState() => _TasksTabState();
@@ -1383,6 +1638,11 @@ class _TasksTab extends StatefulWidget {
 
 class _TasksTabState extends State<_TasksTab> {
   _TaskFilter _filter = _TaskFilter.semua;
+
+  /// Saringan tahap: 'aktif' (bawaan, tahap aktif lomba), 'semua', atau id tahap.
+  late String _stageFilter = widget.focusTaskId == null ? 'aktif' : 'semua';
+  String? _stageId;
+  bool _focused = false;
   final _selection = SelectionController<Map<String, dynamic>>();
   Rows _tasks = const [];
 
@@ -1452,8 +1712,8 @@ class _TasksTabState extends State<_TasksTab> {
             title: 'Siapa yang pegang ${what(items)}?',
             options: [
               for (final m in members)
-                SheetOption(m['user_id'] as String, _personLabel(m), Icons.person_rounded,
-                    subtitle: _loadLabel(m), tone: toneFor(m['display_name'] as String?)),
+                SheetOption(m['user_id'] as String, personLabel(m), Icons.person_rounded,
+                    subtitle: loadLabel(m), tone: toneFor(m['display_name'] as String?)),
               const SheetOption('', 'Belum ada penanggung jawab', Icons.person_off_rounded),
             ],
           );
@@ -1506,7 +1766,9 @@ class _TasksTabState extends State<_TasksTab> {
   /// yang belum selesai lebih diingat dan diperhatikan, Zeigarnik Effect).
   final Set<String> _showDone = {};
 
-  bool _passes(Map<String, dynamic> t) => switch (_filter) {
+  bool _passes(Map<String, dynamic> t) =>
+      taskInStage(t, _stageId) &&
+      switch (_filter) {
         _TaskFilter.semua => true,
         _TaskFilter.punyaku => t['assignee_id'] == currentUserId,
         _TaskFilter.tanpaPj => t['assignee_id'] == null,
@@ -1590,9 +1852,9 @@ class _TasksTabState extends State<_TasksTab> {
             for (final m in members)
               SheetOption(
                 m['user_id'] as String,
-                _personLabel(m),
+                personLabel(m),
                 Icons.person_rounded,
-                subtitle: _loadLabel(m),
+                subtitle: loadLabel(m),
                 tone: toneFor(m['display_name'] as String?),
               ),
             const SheetOption('', 'Belum ada penanggung jawab', Icons.person_off_rounded),
@@ -1618,13 +1880,14 @@ class _TasksTabState extends State<_TasksTab> {
   Future<void> _add(Rows categories, Rows members, Rows stages, {String? categoryId}) async {
     await showHihuSheet<void>(
       context,
-      builder: (_) => _NewTaskSheet(
+      builder: (_) => NewTaskSheet(
         cardId: widget.cardId,
         teamId: widget.teamId,
         categories: categories,
         members: members,
         stages: stages,
         categoryId: categoryId,
+        stageId: _stageId,
       ),
     );
   }
@@ -1643,6 +1906,24 @@ class _TasksTabState extends State<_TasksTab> {
             builder: (context, tasks) {
               _tasks = tasks;
               _selection.sync({for (final t in tasks) t['id'] as String: t});
+              // To-do fokus ke tahap aktif; tugas tanpa tahap tetap terlihat.
+              final active = pickCurrentStage(stages, manualId: widget.currentStageId);
+              final focus = widget.focusTaskId;
+              if (focus != null && !_focused) {
+                for (final t in tasks) {
+                  if (t['id'] == focus) {
+                    _focused = true;
+                    WidgetsBinding.instance.addPostFrameCallback((_) {
+                      if (mounted) _actions(t, members);
+                    });
+                  }
+                }
+              }
+              _stageId = switch (_stageFilter) {
+                'aktif' => active.id,
+                'semua' => null,
+                final id => stages.any((s) => s['id'] == id) ? id : active.id,
+              };
               final done = tasks.where((t) => t['done_at'] != null).length;
               final openInCard = tasks.length - done;
               final groups = <String?, List<Map<String, dynamic>>>{};
@@ -1650,7 +1931,7 @@ class _TasksTabState extends State<_TasksTab> {
                 groups.putIfAbsent(t['category_id'] as String?, () => []).add(t);
               }
               int openCount(_TaskFilter f) => tasks.where((t) {
-                    if (t['done_at'] != null) return false;
+                    if (t['done_at'] != null || !taskInStage(t, _stageId)) return false;
                     return switch (f) {
                       _TaskFilter.semua => true,
                       _TaskFilter.punyaku => t['assignee_id'] == currentUserId,
@@ -1701,6 +1982,8 @@ class _TasksTabState extends State<_TasksTab> {
                         Expanded(child: ProgressSegments(done: done, total: tasks.length)),
                         const SizedBox(width: 12),
                         Text(progressLine(done, tasks.length), style: context.tt.labelMedium?.copyWith(color: hc.ink2)),
+                        const SizedBox(width: 6),
+                        PickButton<Map<String, dynamic>>(controller: _selection),
                         if (!widget.readOnly) ...[
                           const SizedBox(width: 6),
                           CircleIconButton(
@@ -1712,7 +1995,30 @@ class _TasksTabState extends State<_TasksTab> {
                         ],
                       ]),
                     ),
-                    const SizedBox(height: 14),
+                    if (stages.isNotEmpty) ...[
+                      const SizedBox(height: 12),
+                      PillRow(children: [
+                        for (final st in orderStages(stages))
+                          ChoicePill(
+                            label: st['id'] == active.id ? '${st['title'] ?? 'Tahap'} (aktif)' : st['title'] as String? ?? 'Tahap',
+                            icon: st['id'] == active.id ? Icons.my_location_rounded : null,
+                            selected: _stageId == st['id'],
+                            onTap: () => setState(() {
+                              _selection.clear();
+                              _stageFilter = st['id'] == active.id ? 'aktif' : st['id'] as String;
+                            }),
+                          ),
+                        ChoicePill(
+                          label: 'Semua tahap',
+                          selected: _stageId == null,
+                          onTap: () => setState(() {
+                            _selection.clear();
+                            _stageFilter = 'semua';
+                          }),
+                        ),
+                      ]),
+                    ],
+                    const SizedBox(height: 8),
                     PillRow(children: [
                       for (final f in _TaskFilter.values)
                         ChoicePill(
@@ -1773,7 +2079,6 @@ class _TasksTabState extends State<_TasksTab> {
     final visible = tasks.where(_passes).toList();
     final open = visible.where((t) => t['done_at'] == null).toList();
     final closed = visible.where((t) => t['done_at'] != null).toList();
-    final doneAll = tasks.where((t) => t['done_at'] != null).length;
     final showDone = _showDone.contains(key);
     if (_filter != _TaskFilter.semua && open.isEmpty && closed.isEmpty) return const SizedBox.shrink();
 
@@ -1784,7 +2089,7 @@ class _TasksTabState extends State<_TasksTab> {
           IconTile(visual.icon, tone: visual.tone, size: 36),
           const SizedBox(width: 10),
           Expanded(child: Text(name, style: context.tt.titleMedium)),
-          Text('$doneAll/${tasks.length}', style: context.tt.labelMedium?.copyWith(color: hc.ink3)),
+          Text('${closed.length}/${visible.length}', style: context.tt.labelMedium?.copyWith(color: hc.ink3)),
         ]),
         const SizedBox(height: 10),
         FlatCard(
@@ -1864,7 +2169,7 @@ class _TasksTabState extends State<_TasksTab> {
               : () => _toggle(t, !done, openInCard)),
       rightLabel: needs && !done ? 'Lampirkan' : (done ? 'Belum selesai' : 'Selesai'),
       rightIcon: needs && !done ? Icons.attach_file_rounded : (done ? Icons.undo_rounded : Icons.check_rounded),
-      onLeft: widget.readOnly || done ? null : () => _postpone(t),
+      onLeft: widget.readOnly || done ? null : () => postponeTaskFlow(context, t),
       leftLabel: postponeLabel(due),
       child: TaskRow(
       title: t['title'] as String? ?? '',
@@ -1903,222 +2208,6 @@ class _TasksTabState extends State<_TasksTab> {
     );
   }
 
-  /// Geser kiri: tunda ke besok (atau +1 hari), bisa dibatalkan.
-  Future<void> _postpone(Map<String, dynamic> t) async {
-    final id = t['id'] as String;
-    final old = parseTime(t['due_at']);
-    final next = postponeDue(old);
-    final ok = await runAction(context, () => taskRepo.setDue(id, next));
-    if (ok && mounted) {
-      showMessage(context, 'Ditunda ke ${formatDate(next, withTime: next.hour != 23)}',
-          actionLabel: 'Batal', onAction: () => taskRepo.setDue(id, old));
-    }
-  }
-}
-
-/// Tambah tugas dengan isian bawaan yang masuk akal (Tesler's Law): kategori
-/// dari tempat tombol ditekan, penanggung jawab = aku, tenggat = H-1 tahap
-/// (Parkinson's Law: pekerjaan punya batas waktu sejak awal).
-class _NewTaskSheet extends StatefulWidget {
-  const _NewTaskSheet({
-    required this.cardId,
-    required this.teamId,
-    required this.categories,
-    required this.members,
-    required this.stages,
-    this.categoryId,
-  });
-
-  final String cardId;
-  final String teamId;
-  final Rows categories;
-  final Rows members;
-  final Rows stages;
-  final String? categoryId;
-
-  @override
-  State<_NewTaskSheet> createState() => _NewTaskSheetState();
-}
-
-enum _DueChoice { none, today, tomorrow, threeDays, beforeStage, custom }
-
-class _NewTaskSheetState extends State<_NewTaskSheet> {
-  final _title = TextEditingController();
-  final _focus = FocusNode();
-  String? _categoryId;
-  String? _assigneeId;
-  _DueChoice _due = _DueChoice.none;
-  DateTime? _custom;
-  DateTime? _stageDue;
-  int _added = 0;
-
-  @override
-  void initState() {
-    super.initState();
-    final cats = widget.categories;
-    if (widget.categoryId != null) {
-      _categoryId = widget.categoryId;
-    } else if (cats.isNotEmpty) {
-      // Bawaan: kategori kedua (setelah Administrasi, yang berisi persyaratan).
-      _categoryId = (cats.length > 1 && cats.first['name'] == adminCategory ? cats[1] : cats.first)['id'] as String;
-    }
-    if (widget.members.any((m) => m['user_id'] == currentUserId)) _assigneeId = currentUserId;
-
-    final progress = computeProgress(stages: widget.stages, tasks: const []);
-    final stageDue = progress.stageDue;
-    if (stageDue != null && stageDue.difference(DateTime.now()).inHours > 36) {
-      _stageDue = stageDue.subtract(const Duration(days: 1));
-      _due = _DueChoice.beforeStage;
-    }
-    _title.addListener(() => setState(() {}));
-  }
-
-  @override
-  void dispose() {
-    _title.dispose();
-    _focus.dispose();
-    super.dispose();
-  }
-
-  DateTime? get _dueAt {
-    final now = DateTime.now();
-    DateTime endOf(DateTime d) => DateTime(d.year, d.month, d.day, 23, 59);
-    return switch (_due) {
-      _DueChoice.none => null,
-      _DueChoice.today => endOf(now),
-      _DueChoice.tomorrow => endOf(now.add(const Duration(days: 1))),
-      _DueChoice.threeDays => endOf(now.add(const Duration(days: 3))),
-      _DueChoice.beforeStage => _stageDue,
-      _DueChoice.custom => _custom,
-    };
-  }
-
-  Future<void> _save({required bool again}) async {
-    final title = _title.text.trim();
-    if (title.isEmpty) return;
-    final ok = await runAction(
-      context,
-      () => taskRepo.addTask(
-        cardId: widget.cardId,
-        teamId: widget.teamId,
-        title: title,
-        categoryId: _categoryId,
-        assigneeId: _assigneeId,
-        dueAt: _dueAt,
-      ),
-    );
-    if (!ok || !mounted) return;
-    if (again) {
-      // Tetap di sheet untuk tugas berikutnya; pilihan lain dipertahankan (Flow).
-      setState(() => _added++);
-      _title.clear();
-      _focus.requestFocus();
-    } else {
-      Navigator.pop(context);
-    }
-  }
-
-  Future<void> _pickCustom() async {
-    final picked = await pickDeadline(context, help: 'Tenggat tugas', initial: _custom);
-    if (picked != null && mounted) {
-      setState(() {
-        _custom = picked;
-        _due = _DueChoice.custom;
-      });
-    }
-  }
-
-  @override
-  Widget build(BuildContext context) {
-    final hasTitle = _title.text.trim().isNotEmpty;
-    Widget label(String text) => Padding(
-          padding: const EdgeInsets.only(top: 18, bottom: 8),
-          child: Text(text, style: context.tt.titleSmall),
-        );
-    return SheetBody(
-      title: 'Tugas baru',
-      message: _added == 0 ? null : '$_added tugas ditambahkan. Lanjut yang berikutnya?',
-      children: [
-        TextField(
-          controller: _title,
-          focusNode: _focus,
-          autofocus: true,
-          textCapitalization: TextCapitalization.sentences,
-          textInputAction: TextInputAction.done,
-          style: context.tt.bodyLarge,
-          decoration: fieldDecoration(context, hint: 'Apa yang harus dikerjakan?'),
-          onSubmitted: (_) => _save(again: true),
-        ),
-        if (widget.categories.isNotEmpty) ...[
-          label('Kategori'),
-          Wrap(spacing: 8, runSpacing: 8, children: [
-            for (final c in widget.categories)
-              ChoicePill(
-                label: c['name'] as String? ?? '',
-                selected: _categoryId == c['id'],
-                onTap: () => setState(() => _categoryId = c['id'] as String),
-              ),
-          ]),
-        ],
-        label('Penanggung jawab'),
-        Wrap(spacing: 8, runSpacing: 8, children: [
-          for (final m in widget.members)
-            ChoicePill(
-              label: m['user_id'] == currentUserId ? 'Aku' : _personLabel(m),
-              count: asInt(m['open_tasks']),
-              selected: _assigneeId == m['user_id'],
-              onTap: () => setState(() => _assigneeId = m['user_id'] as String),
-            ),
-          ChoicePill(label: 'Belum ada', selected: _assigneeId == null, onTap: () => setState(() => _assigneeId = null)),
-        ]),
-        label('Tenggat'),
-        Wrap(spacing: 8, runSpacing: 8, children: [
-          if (_stageDue != null)
-            ChoicePill(
-              label: 'H-1 tahap (${formatDate(_stageDue)})',
-              selected: _due == _DueChoice.beforeStage,
-              onTap: () => setState(() => _due = _DueChoice.beforeStage),
-            ),
-          ChoicePill(label: 'Hari ini', selected: _due == _DueChoice.today, onTap: () => setState(() => _due = _DueChoice.today)),
-          ChoicePill(label: 'Besok', selected: _due == _DueChoice.tomorrow, onTap: () => setState(() => _due = _DueChoice.tomorrow)),
-          ChoicePill(label: '3 hari', selected: _due == _DueChoice.threeDays, onTap: () => setState(() => _due = _DueChoice.threeDays)),
-          ChoicePill(
-            label: _due == _DueChoice.custom && _custom != null ? formatDate(_custom) : 'Pilih tanggal',
-            icon: Icons.event_rounded,
-            selected: _due == _DueChoice.custom,
-            onTap: _pickCustom,
-          ),
-          ChoicePill(label: 'Tanpa tenggat', selected: _due == _DueChoice.none, onTap: () => setState(() => _due = _DueChoice.none)),
-        ]),
-      ],
-      actions: [
-        PillButton(
-          label: 'Simpan',
-          large: true,
-          expand: true,
-          onPressed: hasTitle ? () => _save(again: false) : null,
-        ),
-        PillButton(
-          label: 'Simpan & tambah lagi',
-          kind: PillKind.soft,
-          large: true,
-          expand: true,
-          onPressed: hasTitle ? () => _save(again: true) : null,
-        ),
-      ],
-    );
-  }
-}
-
-/// Beban kerja untuk pemilih penanggung jawab: "3 tugas aktif".
-String _loadLabel(Map<String, dynamic> person) {
-  final n = asInt(person['open_tasks']);
-  return n == 0 ? 'Belum pegang tugas aktif' : '$n tugas aktif';
-}
-
-String _personLabel(Map<String, dynamic> person) {
-  final name = person['display_name'] as String? ?? 'Pengguna';
-  return person['kind'] == 'tamu' ? '$name (tamu)' : name;
 }
 
 // ---------------------------------------------------------------------------
@@ -2148,6 +2237,52 @@ class _NotesTab extends StatefulWidget {
 
 class _NotesTabState extends State<_NotesTab> {
   final _body = TextEditingController();
+  final _selection = SelectionController<Map<String, dynamic>>();
+  late final _bulk = <BulkAction<Map<String, dynamic>>>[
+    BulkAction(
+      label: 'Salin teks',
+      icon: Icons.content_copy_rounded,
+      run: (context, items) async {
+        await Clipboard.setData(ClipboardData(text: items.map((n) => n['body'] as String? ?? '').join('\n\n')));
+        if (context.mounted) showMessage(context, items.length == 1 ? 'Teks disalin' : '${items.length} catatan disalin');
+        return true;
+      },
+    ),
+    if (!widget.advisorMode && !widget.readOnly)
+      BulkAction(
+        label: 'Sematkan / lepas',
+        icon: Icons.push_pin_rounded,
+        tone: Tone.lime,
+        run: (context, items) => runAction(context, () async {
+          final pin = items.any((n) => n['pinned_at'] == null);
+          for (final n in items) {
+            await noteRepo.setPinned(n['id'] as String, pin);
+          }
+        }),
+      ),
+    if (!widget.readOnly)
+      BulkAction(
+        label: 'Hapus catatanku',
+        icon: Icons.delete_outline_rounded,
+        danger: true,
+        when: (items) => items.every((n) => n['author_id'] == currentUserId),
+        run: (context, items) async {
+          final ok = await runAction(context, () async {
+            for (final n in items) {
+              await noteRepo.softDelete(n['id'] as String);
+            }
+          });
+          if (ok && context.mounted) {
+            showMessage(context, '${items.length} catatan dihapus', actionLabel: 'Batal', onAction: () async {
+              for (final n in items) {
+                await noteRepo.restore(n['id'] as String);
+              }
+            });
+          }
+          return ok;
+        },
+      ),
+  ];
   late String _kind = _kinds.first;
   String _filter = 'semua';
 
@@ -2189,6 +2324,7 @@ class _NotesTabState extends State<_NotesTab> {
   @override
   void dispose() {
     _body.dispose();
+    _selection.dispose();
     super.dispose();
   }
 
@@ -2206,6 +2342,16 @@ class _NotesTabState extends State<_NotesTab> {
       setState(() => _kind = _kinds.first);
     }
   }
+
+  /// Tahan lama = pilih (sama seperti daftar lain); menu satu catatan lewat ⋯.
+  Widget _bubble(Map<String, dynamic> n) => BulkItem<Map<String, dynamic>>(
+        controller: _selection,
+        id: n['id'] as String,
+        item: n,
+        row: true,
+        radius: 20,
+        child: _NoteBubble(note: n, onMore: () => _noteActions(n)),
+      );
 
   Future<void> _noteActions(Map<String, dynamic> note) async {
     final pinned = note['pinned_at'] != null;
@@ -2243,6 +2389,7 @@ class _NotesTabState extends State<_NotesTab> {
           child: Live<Rows>(
             stream: () => noteRepo.watchNotes(widget.cardId),
             builder: (context, notes) {
+              _selection.sync({for (final n in notes) n['id'] as String: n});
               if (notes.isEmpty) {
                 return ListView(children: const [
                   EmptyState(
@@ -2268,7 +2415,12 @@ class _NotesTabState extends State<_NotesTab> {
                     'masukan' => n['kind'] == 'masukan' || n['kind'] == 'komentar',
                     _ => true,
                   }).length;
-              return ListView(
+              return SelectionScope<Map<String, dynamic>>(
+                controller: _selection,
+                actions: _bulk,
+                noun: 'catatan',
+                all: () => {for (final n in shown) n['id'] as String: n},
+                child: ListView(
                 padding: const EdgeInsets.fromLTRB(hPage, 10, hPage, 16),
                 children: [
                   PillRow(padding: EdgeInsets.zero, children: [
@@ -2286,11 +2438,12 @@ class _NotesTabState extends State<_NotesTab> {
                       Text('Disematkan', style: context.tt.labelLarge?.copyWith(color: hc.ink3)),
                     ]),
                     const SizedBox(height: 8),
-                    for (final n in pinned) _NoteBubble(note: n, onMore: () => _noteActions(n)),
+                    for (final n in pinned) _bubble(n),
                     const SizedBox(height: 14),
                   ],
-                  for (final n in rest) _NoteBubble(note: n, onMore: () => _noteActions(n)),
+                  for (final n in rest) _bubble(n),
                 ],
+                ),
               );
             },
           ),
@@ -2394,7 +2547,6 @@ class _NoteBubble extends StatelessWidget {
         color: bg,
         radius: 22,
         padding: const EdgeInsets.fromLTRB(14, 10, 6, 14),
-        onLongPress: onMore,
         child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
           Row(children: [
             Avatar(note['author_name'] as String?, userId: note['author_id'] as String?, size: 24),

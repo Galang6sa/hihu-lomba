@@ -1,9 +1,12 @@
 import 'package:flutter/material.dart';
+import 'package:google_sign_in/google_sign_in.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
+import 'package:url_launcher/url_launcher.dart';
 
 import '../auth/google_auth.dart';
 import '../data/backend.dart';
 import '../data/repositories.dart';
+import '../services/links.dart';
 import 'account_screen.dart';
 import 'home_shell.dart';
 import 'kit.dart';
@@ -22,11 +25,45 @@ class HihuApp extends StatelessWidget {
       stream: accountRepo.watchSetting(settingTheme),
       builder: (context, snapshot) => MaterialApp(
         title: 'Hihu Lomba',
+        scaffoldMessengerKey: appMessenger,
         debugShowCheckedModeBanner: false,
         theme: buildTheme(Brightness.light),
         darkTheme: buildTheme(Brightness.dark),
         themeMode: themeModeOf(snapshot.data),
+        builder: (context, child) => WidthCap(child: child ?? const SizedBox.shrink()),
         home: const AuthGate(),
+      ),
+    );
+  }
+}
+
+/// Di tablet dan layar lebar, isi app dibatasi selebar ponsel besar di
+/// tengah layar supaya baris teks dan kartu tidak melar. Lembar bawah dan
+/// dialog ikut berada di kolom ini.
+class WidthCap extends StatelessWidget {
+  const WidthCap({super.key, required this.child, this.maxWidth = 720});
+
+  final Widget child;
+  final double maxWidth;
+
+  @override
+  Widget build(BuildContext context) {
+    final mq = MediaQuery.of(context);
+    if (mq.size.width <= maxWidth + 40) return child;
+    return ColoredBox(
+      color: Theme.of(context).scaffoldBackgroundColor,
+      child: Center(
+        child: SizedBox(
+          width: maxWidth,
+          child: MediaQuery(
+            data: mq.copyWith(
+              size: Size(maxWidth, mq.size.height),
+              padding: mq.padding.copyWith(left: 0, right: 0),
+              viewPadding: mq.viewPadding.copyWith(left: 0, right: 0),
+            ),
+            child: ClipRect(child: child),
+          ),
+        ),
       ),
     );
   }
@@ -119,8 +156,16 @@ class _LoginScreenState extends State<LoginScreen> {
     setState(() => _busy = true);
     try {
       await signInWithGoogle();
+    } on GoogleSignInException catch (e) {
+      // Batal memilih akun itu wajar: tidak perlu pesan error.
+      if (e.code == GoogleSignInExceptionCode.canceled || e.code == GoogleSignInExceptionCode.interrupted) return;
+      if (mounted) {
+        showMessage(context, e.code == GoogleSignInExceptionCode.clientConfigurationError
+            ? 'Masuk dengan Google belum disiapkan di versi app ini. Laporkan ke pengembang.'
+            : 'Belum bisa masuk dengan Google. Cek internet, lalu coba lagi.');
+      }
     } catch (e) {
-      if (mounted) showMessage(context, 'Login gagal: ${errorMessage(e)}');
+      if (mounted) showMessage(context, 'Belum bisa masuk. ${errorMessage(e)}');
     } finally {
       if (mounted) setState(() => _busy = false);
     }
@@ -194,6 +239,11 @@ class _LoginScreenState extends State<LoginScreen> {
                         textAlign: TextAlign.center,
                         style: tt.bodySmall?.copyWith(color: hc.ink3),
                       ),
+                      if (privacyLink() != null)
+                        TextButton(
+                          onPressed: () => launchUrl(Uri.parse(privacyLink()!), mode: LaunchMode.externalApplication),
+                          child: const Text('Kebijakan privasi'),
+                        ),
                     ],
                   ),
                 ),

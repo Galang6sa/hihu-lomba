@@ -7,15 +7,20 @@ import '../data/repositories.dart';
 import '../services/app_events.dart';
 import '../services/push.dart';
 import '../services/reminders.dart';
+import '../services/upload_queue.dart';
 import '../update/update_check.dart';
 import 'account_screen.dart';
+import 'action_panel.dart';
+import 'card_screen.dart';
 import 'cards_screen.dart';
 import 'flows.dart';
 import 'kit.dart';
+import 'parts.dart';
 import 'share_intake.dart';
 import 'teams_screen.dart';
 import 'theme.dart';
 import 'today_screen.dart';
+import 'tutorial.dart';
 
 /// Kerangka utama: tiga tab + tombol tambah, di nav mengambang bawah
 /// (jangkauan jempol, Fitts's Law). Pola tab bawah dipakai karena sudah akrab
@@ -42,12 +47,17 @@ class _HomeShellState extends State<HomeShell> {
     });
     pendingOpenCard.addListener(_handleOpenCard);
     pendingJoinCode.addListener(_handleJoinCode);
+    openProfileHook = _openAccount;
+    onReminderAction = showGlobalMessage;
     AvatarBook.listen(accountRepo.watchAvatars());
     unawaited(_startServices());
     // Notifikasi atau link yang membuka app sebelum layar ini siap.
     WidgetsBinding.instance.addPostFrameCallback((_) {
       _handleOpenCard();
       _handleJoinCode();
+      Future<void>.delayed(const Duration(milliseconds: 1200), () {
+        if (mounted && ModalRoute.of(context)?.isCurrent == true) showGestureTutorialOnce(context);
+      });
     });
   }
 
@@ -55,6 +65,7 @@ class _HomeShellState extends State<HomeShell> {
   void dispose() {
     pendingOpenCard.removeListener(_handleOpenCard);
     pendingJoinCode.removeListener(_handleJoinCode);
+    if (openProfileHook == _openAccount) openProfileHook = null;
     super.dispose();
   }
 
@@ -63,14 +74,26 @@ class _HomeShellState extends State<HomeShell> {
     startReminderSync();
     unawaited(rescheduleReminders());
     unawaited(offlineFiles.cleanUp());
+    // Antrean unggah: hasilnya diumumkan walau layar asalnya sudah ditutup.
+    uploadQueue.onFinished = (job, error) => showGlobalMessage(error == null
+        ? (job.taskId == null ? 'Terunggah: ${job.title}' : 'Terunggah: ${job.title}. Persyaratan ditandai selesai.')
+        : 'Gagal mengunggah ${job.title}. Buka Berkas lomba untuk mencoba lagi.');
+    unawaited(uploadQueue.start());
     await startPush();
   }
 
+  /// Notifikasi diketuk: buka lomba di tab yang tepat, dan tugas yang
+  /// dimaksud langsung ditampilkan.
   void _handleOpenCard() {
-    final cardId = pendingOpenCard.value;
-    if (cardId == null || !mounted) return;
+    final target = OpenTarget.decode(pendingOpenCard.value);
+    if (target == null || !mounted) return;
     pendingOpenCard.value = null;
-    unawaited(openCard(context, cardId));
+    unawaited(openCard(
+      context,
+      target.cardId,
+      tab: target.taskId != null ? cardTabTodo : (target.noteId != null ? cardTabNotes : cardTabSummary),
+      focusTaskId: target.taskId,
+    ));
   }
 
   void _handleJoinCode() {
@@ -99,7 +122,12 @@ class _HomeShellState extends State<HomeShell> {
 
   @override
   Widget build(BuildContext context) {
-    return ShareIntake(
+    return PopScope(
+      canPop: !_menuOpen,
+      onPopInvokedWithResult: (didPop, _) {
+        if (!didPop) _closeMenu();
+      },
+      child: ShareIntake(
       child: Scaffold(
         body: Stack(
           children: [
@@ -118,6 +146,20 @@ class _HomeShellState extends State<HomeShell> {
                 ],
               ),
             ),
+            // Layar diredupkan saat panel + terbuka; ketuk di luar untuk menutup.
+            Positioned.fill(
+              child: IgnorePointer(
+                ignoring: !_menuOpen,
+                child: AnimatedOpacity(
+                  opacity: _menuOpen ? 1 : 0,
+                  duration: const Duration(milliseconds: 200),
+                  child: GestureDetector(
+                    onTap: _closeMenu,
+                    child: ColoredBox(color: Colors.black.withValues(alpha: 0.45)),
+                  ),
+                ),
+              ),
+            ),
             Positioned(
               left: 0,
               right: 0,
@@ -126,48 +168,70 @@ class _HomeShellState extends State<HomeShell> {
                 top: false,
                 child: Padding(
                   padding: const EdgeInsets.fromLTRB(16, 0, 16, 12),
-                  child: Row(
-                    mainAxisAlignment: MainAxisAlignment.center,
-                    children: [
-                      _FloatingNav(current: _tab, onSelect: (t) => setState(() => _tab = t)),
-                      const SizedBox(width: 10),
-                      // Satu-satunya elemen lime di bar: aksi utama mudah ditemukan (Von Restorff).
-                      // Tombol + berputar menjadi × selama menu terbuka.
-                      AnimatedRotation(
-                        turns: _menuOpen ? 0.125 : 0,
-                        duration: const Duration(milliseconds: 260),
-                        curve: Curves.easeOutBack,
-                        child: AnimatedScale(
-                          scale: _menuOpen ? 0.9 : 1,
-                          duration: const Duration(milliseconds: 200),
+                  child: LayoutBuilder(builder: (context, box) {
+                    final panelWidth = (box.maxWidth - 74).clamp(240.0, 420.0);
+                    return Row(
+                      mainAxisAlignment: MainAxisAlignment.center,
+                      crossAxisAlignment: CrossAxisAlignment.end,
+                      children: [
+                        // Tab bar memanjang ke atas menjadi panel aksi (pola dari contohmu).
+                        AnimatedSwitcher(
+                          duration: const Duration(milliseconds: 260),
+                          switchInCurve: Curves.easeOutCubic,
+                          switchOutCurve: Curves.easeInCubic,
+                          transitionBuilder: (child, anim) => FadeTransition(
+                            opacity: anim,
+                            child: SizeTransition(sizeFactor: anim, axisAlignment: 1, child: child),
+                          ),
+                          child: _menuOpen
+                              ? ActionPanel(key: const ValueKey('panel'), width: panelWidth, onPick: _pick)
+                              : _FloatingNav(
+                                  key: const ValueKey('nav'),
+                                  current: _tab,
+                                  onSelect: (t) => setState(() => _tab = t),
+                                ),
+                        ),
+                        const SizedBox(width: 10),
+                        // Satu-satunya elemen lime di bar: aksi utama mudah ditemukan (Von Restorff).
+                        // Tombol + berputar menjadi × selama panel terbuka.
+                        AnimatedRotation(
+                          turns: _menuOpen ? 0.125 : 0,
+                          duration: const Duration(milliseconds: 260),
+                          curve: Curves.easeOutBack,
                           child: CircleIconButton(
                             icon: Icons.add_rounded,
-                            tooltip: 'Tambah',
+                            tooltip: _menuOpen ? 'Tutup' : 'Tambah',
                             size: 64,
                             background: Brand.lime,
                             foreground: Brand.ink,
-                            onPressed: () async {
-                              setState(() => _menuOpen = true);
-                              await showAddMenu(context);
-                              if (mounted) setState(() => _menuOpen = false);
-                            },
+                            onPressed: () => setState(() => _menuOpen = !_menuOpen),
                           ),
                         ),
-                      ),
-                    ],
-                  ),
+                      ],
+                    );
+                  }),
                 ),
               ),
             ),
           ],
         ),
       ),
+      ),
     );
+  }
+
+  void _closeMenu() {
+    if (_menuOpen) setState(() => _menuOpen = false);
+  }
+
+  Future<void> _pick(String action) async {
+    _closeMenu();
+    await runPanelAction(context, action);
   }
 }
 
 class _FloatingNav extends StatelessWidget {
-  const _FloatingNav({required this.current, required this.onSelect});
+  const _FloatingNav({super.key, required this.current, required this.onSelect});
 
   final _Tab current;
   final ValueChanged<_Tab> onSelect;

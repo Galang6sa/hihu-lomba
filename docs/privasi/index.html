@@ -1,0 +1,72 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Kebijakan privasi Hihu Lomba</title>
+<style>
+  :root { --ink:#17161B; --lime:#D2FC59; --paper:#F4F3F7; --card:#FFFFFF; --muted:#5E5D66; }
+  @media (prefers-color-scheme: dark) { :root { --paper:#121116; --card:#1E1D23; --muted:#A3A2AB; } body { color:#F4F3F7; } }
+  * { box-sizing: border-box; }
+  body { margin:0; font-family: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; background: var(--paper);
+         color: var(--ink); display:flex; justify-content:center; line-height:1.6; }
+  main { width:100%; max-width:680px; padding:28px 22px 56px; }
+  .brand { display:inline-flex; gap:8px; align-items:center; font-weight:700; }
+  .brand b { background: var(--ink); color: var(--lime); padding:6px 12px; border-radius:99px; }
+  @media (prefers-color-scheme: dark) { .brand b { background:#F4F3F7; color:var(--ink); } }
+  h1 { font-size:32px; line-height:1.1; margin:24px 0 6px; }
+  h2 { font-size:19px; margin:28px 0 6px; }
+  p, li { color: var(--muted); font-size:16px; }
+  section { background: var(--card); border-radius:22px; padding:4px 20px 14px; margin-top:16px; }
+  small { color: var(--muted); }
+</style>
+</head>
+<body>
+<main>
+  <div class="brand"><b>hihu</b> Lomba</div>
+  <h1>Kebijakan privasi</h1>
+  <small>Berlaku sejak 12 Desember 2026</small>
+
+  <section>
+    <h2>Data yang disimpan</h2>
+    <ul>
+      <li>Akun Google: nama, alamat email, dan foto profil, dipakai untuk masuk.</li>
+      <li>Isi tim dan lomba yang kamu buat atau ikuti: tugas, tahapan, catatan, keputusan, jadwal, dan polling.</li>
+      <li>Berkas yang kamu unggah (maksimal 20 MB per berkas), thumbnail gambar, dan link yang kamu tempel.</li>
+      <li>Foto profil dan logo yang kamu pilih, serta NIM/NIP dan isian laporan yang kamu ketik untuk PDF.</li>
+      <li>Token notifikasi HP, supaya tugas baru dan sebutan bisa dikirim ke HP-mu.</li>
+    </ul>
+  </section>
+
+  <section>
+    <h2>Siapa yang bisa melihat</h2>
+    <p>Data tim hanya terlihat oleh anggota aktif tim itu. Pembimbing dan tamu hanya melihat lomba tempat mereka diundang.
+       Aturan ini dijaga di server, bukan hanya di aplikasi. Pengembang tidak menjual atau membagikan datamu ke pihak lain.</p>
+  </section>
+
+  <section>
+    <h2>Di mana data disimpan</h2>
+    <p>Data disimpan di Supabase dan disinkronkan lewat PowerSync, lalu disalin ke HP-mu supaya bisa dipakai offline.
+       Notifikasi dikirim lewat Firebase Cloud Messaging.</p>
+  </section>
+
+  <section>
+    <h2>Fitur AI</h2>
+    <p>Bedah guidebook dan susun to-do memakai akun AI milikmu sendiri (ChatGPT, Gemini, Claude, dan lainnya).
+       Aplikasi hanya menyalin prompt ke clipboard; kamu yang memutuskan apa yang dikirim ke AI.
+       Kebijakan privasi penyedia AI itu yang berlaku untuk isi yang kamu kirim.</p>
+  </section>
+
+  <section>
+    <h2>Menghapus data</h2>
+    <p>Kamu bisa menghapus akun kapan saja di Profil &amp; pengaturan. Namamu dianonimkan, aksesmu ke semua tim dicabut,
+       dan foto profilmu dihapus. Berkas yang dihapus dari lomba ikut dihapus dari server.</p>
+  </section>
+
+  <section>
+    <h2>Pertanyaan</h2>
+    <p>Hubungi pengembang lewat menu Laporkan masalah di Profil &amp; pengaturan.</p>
+  </section>
+</main>
+</body>
+</html>

@@ -10,6 +10,7 @@ import 'package:supabase_flutter/supabase_flutter.dart';
 import '../app_config.dart';
 import '../services/push.dart';
 import '../services/reminders.dart';
+import '../services/upload_queue.dart';
 import '../services/widget_sync.dart';
 import 'schema.dart';
 
@@ -70,6 +71,7 @@ Future<void> signOut() async {
   // Lepas token push selagi sesi masih ada, lalu hapus jadwal pengingat.
   await stopPush();
   await stopReminders();
+  await uploadQueue.stop();
   await clearHomeWidget();
   try {
     await GoogleSignIn.instance.signOut();

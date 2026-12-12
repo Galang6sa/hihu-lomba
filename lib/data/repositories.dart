@@ -8,6 +8,7 @@ import 'package:supabase_flutter/supabase_flutter.dart';
 
 import '../domain/guidebook_import.dart';
 import '../domain/labels.dart';
+import '../domain/report.dart';
 import '../domain/schedule.dart';
 import '../domain/templates.dart';
 import '../domain/text_clean.dart';
@@ -380,9 +381,10 @@ class TaskRepository {
       [cardId]);
 
   Stream<Rows> watchTasks(String cardId) => _watch('''
-    SELECT t.*, p.display_name AS assignee_name
+    SELECT t.*, p.display_name AS assignee_name, s.title AS stage_title, s.due_at AS stage_due
     FROM tasks t
     LEFT JOIN profiles p ON p.id = t.assignee_id
+    LEFT JOIN card_stages s ON s.id = t.stage_id
     WHERE t.card_id = ? AND t.deleted_at IS NULL
     ORDER BY t.done_at IS NOT NULL, t.due_at IS NULL, t.due_at, t.created_at
   ''', [cardId]);
@@ -446,6 +448,17 @@ class TaskRepository {
     ''', [cardId, teamId, title.trim(), startsAt?.toUtc().toIso8601String(), dueAt?.toUtc().toIso8601String(), cardId, now, now]);
   }
 
+  Future<void> setStageGoal(String stageId, String? goal) => db.execute(
+      'UPDATE card_stages SET goal = ?, updated_at = ? WHERE id = ?',
+      [goal == null || goal.trim().isEmpty ? null : goal.trim(), nowIso(), stageId]);
+
+  Future<void> setStageCriteria(String stageId, List<CriteriaRow> rows) => db.execute(
+      'UPDATE card_stages SET criteria_table = ?, updated_at = ? WHERE id = ?', [encodeCriteria(rows), nowIso(), stageId]);
+
+  /// Tahap aktif pilihan manual; null = kembali otomatis dari tanggal.
+  Future<void> setCurrentStage(String cardId, String? stageId) => db.execute(
+      'UPDATE cards SET current_stage_id = ?, updated_at = ? WHERE id = ?', [stageId, nowIso(), cardId]);
+
   Future<void> setStageOutcome(String stageId, String? outcome) => db.execute(
       'UPDATE card_stages SET outcome = ?, updated_at = ? WHERE id = ?',
       [outcome, nowIso(), stageId]);
@@ -458,16 +471,20 @@ class TaskRepository {
     String? stageId,
     String? assigneeId,
     DateTime? dueAt,
+    DateTime? startsAt,
+    String? description,
   }) async {
     final userId = _requireUser();
     final now = nowIso();
+    final text = title.trim();
     await db.execute('''
-      INSERT INTO tasks (id, card_id, team_id, category_id, stage_id, title, assignee_id, due_at,
+      INSERT INTO tasks (id, card_id, team_id, category_id, stage_id, title, description, assignee_id, starts_at, due_at,
                          requires_attachment, created_by, updated_by, created_at, updated_at)
-      VALUES (uuid(), ?, ?, ?, ?, ?, ?, ?, 0, ?, ?, ?, ?)
+      VALUES (uuid(), ?, ?, ?, ?, ?, ?, ?, ?, ?, 0, ?, ?, ?, ?)
     ''', [
-      cardId, teamId, categoryId, stageId, title.trim(), assigneeId,
-      dueAt?.toUtc().toIso8601String(), userId, userId, now, now,
+      cardId, teamId, categoryId, stageId, text.length > 200 ? text.substring(0, 200) : text,
+      description == null || description.trim().isEmpty ? null : description.trim(), assigneeId,
+      startsAt?.toUtc().toIso8601String(), dueAt?.toUtc().toIso8601String(), userId, userId, now, now,
     ]);
   }
 
@@ -660,6 +677,7 @@ class FileRepository {
     String category = 'lampiran',
     String? taskId,
     String? folderId,
+    String? thumbData,
   }) async {
     if (bytes.length > maxUploadBytes) {
       throw StateError('File lebih dari 20 MB. Simpan di Google Drive lalu tempel link-nya.');
@@ -676,9 +694,9 @@ class FileRepository {
     await db.writeTransaction((tx) async {
       await tx.execute('''
         INSERT INTO files (id, card_id, team_id, task_id, category, folder_id, title, kind, storage_path, size_bytes,
-                           mime_type, uploaded_by, created_at, updated_at)
-        VALUES (?, ?, ?, ?, ?, ?, ?, 'upload', ?, ?, ?, ?, ?, ?)
-      ''', [id, cardId, teamId, taskId, category, folderId, title.trim(), path, bytes.length, mimeType, userId, now, now]);
+                           mime_type, thumb_data, uploaded_by, created_at, updated_at)
+        VALUES (?, ?, ?, ?, ?, ?, ?, 'upload', ?, ?, ?, ?, ?, ?, ?)
+      ''', [id, cardId, teamId, taskId, category, folderId, title.trim(), path, bytes.length, mimeType, thumbData, userId, now, now]);
       await _completeRequirement(tx, taskId, userId, now);
     });
   }
@@ -690,6 +708,12 @@ class FileRepository {
       WHERE id = ? AND requires_attachment = 1 AND done_at IS NULL
     ''', [now, userId, now, taskId]);
   }
+
+  /// Isi berkas unggahan, untuk pratinjau di dalam app.
+  Future<Uint8List> download(String storagePath) => supabase.storage.from(fileBucket).download(storagePath);
+
+  Future<void> rename(String fileId, String title) => db.execute(
+      'UPDATE files SET title = ?, updated_at = ? WHERE id = ?', [title.trim(), nowIso(), fileId]);
 
   /// Link sementara (10 menit) untuk membuka berkas unggahan lewat browser.
   Future<String> signedUrl(String storagePath) =>
@@ -917,14 +941,30 @@ class AccountRepository {
 class TodayRepository {
   /// Tugas terbuka milikku dari semua card aktif.
   Stream<Rows> watchMyOpenTasks() => _watch('''
-    SELECT t.id, t.title, t.due_at, t.card_id, t.team_id, t.requires_attachment,
-           c.title AS card_title, tm.name AS team_name
+    SELECT t.id, t.title, t.due_at, t.card_id, t.team_id, t.requires_attachment, t.stage_id,
+           c.title AS card_title, tm.name AS team_name, s.title AS stage_title, s.due_at AS stage_due
     FROM tasks t
     JOIN cards c ON c.id = t.card_id
     LEFT JOIN teams tm ON tm.id = c.team_id
+    LEFT JOIN card_stages s ON s.id = t.stage_id
     WHERE t.assignee_id = ? AND t.done_at IS NULL AND t.deleted_at IS NULL
       AND c.archived_at IS NULL AND c.deleted_at IS NULL
     ORDER BY t.due_at IS NULL, t.due_at, t.created_at
+  ''', [currentUserId]);
+
+  /// Semua tahapan lomba berjalan di timku (untuk kartu "Tahap sekarang"),
+  /// lengkap dengan jumlah tugas per tahap. Tahap aktif dipilih di Dart.
+  Stream<Rows> watchStageNow() => _watch('''
+    SELECT c.id AS card_id, c.title AS card_title, c.kind, c.logo_data, c.current_stage_id, c.team_id,
+           s.id, s.title, s.starts_at, s.due_at, s.position, s.outcome, s.goal,
+           (SELECT COUNT(*) FROM tasks t WHERE t.stage_id = s.id AND t.deleted_at IS NULL) AS total,
+           (SELECT COUNT(*) FROM tasks t WHERE t.stage_id = s.id AND t.deleted_at IS NULL
+              AND t.done_at IS NOT NULL) AS done
+    FROM cards c
+    JOIN team_members m ON m.team_id = c.team_id AND m.user_id = ? AND m.status = 'aktif'
+    JOIN card_stages s ON s.card_id = c.id
+    WHERE c.deleted_at IS NULL AND c.archived_at IS NULL AND c.status != 'selesai'
+    ORDER BY c.updated_at DESC
   ''', [currentUserId]);
 
   /// Tahapan yang belum ada hasilnya, berurutan dari deadline terdekat.

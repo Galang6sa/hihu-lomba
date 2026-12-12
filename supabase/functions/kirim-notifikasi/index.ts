@@ -23,7 +23,9 @@ import { createClient } from "npm:@supabase/supabase-js@2";
 import { importPKCS8, SignJWT } from "npm:jose@5";
 
 type ServiceAccount = { project_id: string; client_email: string; private_key: string };
-type Message = { users: string[]; title: string; body: string; cardId: string };
+// jenis = id kanal notifikasi di app (tugas, review, sebutan); taskId/noteId
+// dipakai app untuk membuka tugas atau catatan yang dimaksud.
+type Message = { users: string[]; title: string; body: string; cardId: string; jenis: string; taskId?: string; noteId?: string };
 
 const SUPABASE_URL = Deno.env.get("SUPABASE_URL") ?? "";
 
@@ -113,7 +115,7 @@ Deno.serve(async (req) => {
       // deno-lint-ignore no-explicit-any
       const lomba = (task as any).cards?.title ?? "lomba";
       if (ev.type === "ditugaskan" && task.updated_by === me.id && task.assignee_id && task.assignee_id !== me.id) {
-        messages.push({ users: [task.assignee_id], title: "Tugas baru untukmu", body: `${task.title} · ${lomba}`, cardId: task.card_id });
+        messages.push({ users: [task.assignee_id], title: "Tugas baru untukmu", body: `${task.title} · ${lomba}`, cardId: task.card_id, jenis: "tugas", taskId: task.id });
       }
       if (ev.type === "review" && task.review_requested_by === me.id) {
         const { data: advisors } = await admin
@@ -123,7 +125,7 @@ Deno.serve(async (req) => {
           .eq("role", "pembimbing");
         const ids = unique((advisors ?? []).map((a) => a.user_id as string), me.id);
         if (ids.length) {
-          messages.push({ users: ids, title: "Permintaan review", body: `${task.title} · ${lomba}`, cardId: task.card_id });
+          messages.push({ users: ids, title: "Permintaan review", body: `${task.title} · ${lomba}`, cardId: task.card_id, jenis: "review", taskId: task.id });
         }
       }
     } else if (ev.type === "catatan" && ev.note_id) {
@@ -154,11 +156,11 @@ Deno.serve(async (req) => {
       }
       const mentionIds = unique(mentioned, me.id);
       if (mentionIds.length) {
-        messages.push({ users: mentionIds, title: `Kamu disebut di ${lomba}`, body: short, cardId: note.card_id });
+        messages.push({ users: mentionIds, title: `Kamu disebut di ${lomba}`, body: short, cardId: note.card_id, jenis: "sebutan", noteId: note.id });
       }
       if (note.kind === "keputusan") {
         const rest = unique([...allowed].filter((id) => !mentionIds.includes(id)), me.id);
-        if (rest.length) messages.push({ users: rest, title: `Keputusan baru · ${lomba}`, body: short, cardId: note.card_id });
+        if (rest.length) messages.push({ users: rest, title: `Keputusan baru · ${lomba}`, body: short, cardId: note.card_id, jenis: "sebutan", noteId: note.id });
       }
     } else if (ev.type === "masukan" && ev.note_id) {
       const { data: note } = await asUser
@@ -177,6 +179,8 @@ Deno.serve(async (req) => {
         title: note.kind === "masukan" ? "Masukan pembimbing" : "Komentar baru",
         body: `${task?.title ?? "Tugas"}: ${text.length > 120 ? `${text.slice(0, 117)}...` : text}`,
         cardId: note.card_id,
+        jenis: "review",
+        noteId: note.id,
       });
     }
   }
@@ -195,8 +199,12 @@ Deno.serve(async (req) => {
           message: {
             token,
             notification: { title: m.title, body: m.body },
-            data: { card_id: m.cardId },
-            android: { priority: "high", notification: { channel_id: "aktivitas" } },
+            data: { card_id: m.cardId, task_id: m.taskId ?? "", note_id: m.noteId ?? "", jenis: m.jenis },
+            // Satu tag per tugas/catatan: notifikasi yang sama tidak menumpuk.
+            android: {
+              priority: "high",
+              notification: { channel_id: m.jenis, tag: m.taskId ?? m.noteId ?? m.cardId },
+            },
           },
         }),
       });

@@ -1,9 +1,12 @@
+import 'dart:convert';
+
 import 'package:flutter/material.dart';
 
 import '../data/backend.dart';
 import '../data/repositories.dart';
 import '../domain/labels.dart';
 import '../domain/schedule.dart';
+import '../domain/stages.dart';
 import '../update/update_check.dart';
 import 'flows.dart';
 import 'kit.dart';
@@ -12,6 +15,7 @@ import 'mascot.dart';
 import 'parts.dart';
 import 'search_screen.dart';
 import 'timeline_screen.dart';
+import 'task_sheet.dart';
 import 'theme.dart';
 import 'visuals.dart';
 import 'widgets.dart';
@@ -73,7 +77,7 @@ class _TodayScreenState extends State<TodayScreen> {
               builder: (context, stages) {
                 final shown = _allTasks ? tasks : tasks.take(_taskLimit).toList();
                 final top = <Widget>[
-                  Appear(index: 0, child: _Header(name: name, onProfile: widget.onProfile)),
+                  Appear(index: 0, child: const _Header()),
                   if (update != null) ...[
                     const SizedBox(height: 16),
                     _UpdateCard(
@@ -102,8 +106,6 @@ class _TodayScreenState extends State<TodayScreen> {
                       const SizedBox(height: 12),
                       const Appear(index: 2, child: _StartLomba()),
                     ],
-                    const _RunningLomba(),
-                    const _Unassigned(),
                     if (tasks.isNotEmpty) ...[
                       Appear(
                         index: 2,
@@ -138,6 +140,9 @@ class _TodayScreenState extends State<TodayScreen> {
                         ),
                     ],
                     const _ReviewQueue(),
+                    // Tahap aktif tiap lomba: fokus tahap langsung terlihat.
+                    const _StageNow(),
+                    const _Unassigned(),
                     // Bagian tanpa isi disembunyikan.
                     if (stages.isNotEmpty) ...[
                       Appear(index: 4, child: const SectionTitle('Deadline terdekat')),
@@ -157,17 +162,6 @@ class _TodayScreenState extends State<TodayScreen> {
     );
   }
 
-  /// Geser kiri: tunda ke besok (atau +1 hari), bisa dibatalkan.
-  Future<void> _postpone(Map<String, dynamic> t) async {
-    final id = t['id'] as String;
-    final old = parseTime(t['due_at']);
-    final next = postponeDue(old);
-    final ok = await runAction(context, () => taskRepo.setDue(id, next));
-    if (ok && mounted) {
-      showMessage(context, 'Ditunda ke ${formatDate(next, withTime: next.hour != 23)}',
-          actionLabel: 'Batal', onAction: () => taskRepo.setDue(id, old));
-    }
-  }
 
   Widget _myTaskRow(Map<String, dynamic> t, int openCount) {
     final needs = asInt(t['requires_attachment']) == 1;
@@ -183,7 +177,7 @@ class _TodayScreenState extends State<TodayScreen> {
       onRight: needs ? attach : () => _toggle(t, true, openCount),
       rightLabel: needs ? 'Lampirkan' : 'Selesai',
       rightIcon: needs ? Icons.attach_file_rounded : Icons.check_rounded,
-      onLeft: () => _postpone(t),
+      onLeft: () => postponeTaskFlow(context, t),
       leftLabel: postponeLabel(parseTime(t['due_at'])),
       child: TaskRow(
       title: t['title'] as String? ?? '',
@@ -207,10 +201,7 @@ class _TodayScreenState extends State<TodayScreen> {
 }
 
 class _Header extends StatelessWidget {
-  const _Header({required this.name, required this.onProfile});
-
-  final String? name;
-  final VoidCallback onProfile;
+  const _Header();
 
   @override
   Widget build(BuildContext context) {
@@ -232,15 +223,8 @@ class _Header extends StatelessWidget {
           size: 44,
           onPressed: () => openTimeline(context, title: 'Jadwalku'),
         ),
-        const SizedBox(width: 8),
-        Tooltip(
-          message: 'Akun',
-          child: Pressable(
-            onTap: onProfile,
-            semanticLabel: 'Akun dan keluar',
-            child: Avatar(name, userId: currentUserId, size: 48),
-          ),
-        ),
+        const SizedBox(width: 12),
+        const ProfileButton(),
       ]),
       const SizedBox(height: 6),
       Row(children: [
@@ -400,35 +384,95 @@ class _Deadlines extends StatelessWidget {
 
 /// Lomba yang sedang berjalan, digeser ke samping: beranda tidak kosong
 /// walau belum ada tugas yang ditugaskan ke kamu.
-class _RunningLomba extends StatelessWidget {
-  const _RunningLomba();
+/// Kartu "Tahap sekarang": satu baris per lomba berjalan berisi tahap aktif,
+/// goal-nya, sisa hari, dan progres tugas tahap itu. Menggantikan carousel
+/// lomba yang tinggi supaya Tugasku tetap di atas.
+class _StageNow extends StatelessWidget {
+  const _StageNow();
 
   @override
   Widget build(BuildContext context) {
+    final hc = context.hc;
     return Live<Rows>(
-      stream: cardRepo.watchAllCards,
-      builder: (context, cards) {
-        final running = cards
-            .where((c) => c['archived_at'] == null && c['status'] != 'selesai' && c['my_role'] == 'anggota')
-            .take(6)
-            .toList();
-        if (running.isEmpty) return const SizedBox.shrink();
+      stream: todayRepo.watchStageNow,
+      builder: (context, rows) {
+        final byCard = <String, List<Map<String, dynamic>>>{};
+        for (final r in rows) {
+          byCard.putIfAbsent(r['card_id'] as String, () => []).add(r);
+        }
+        final items = <CurrentStage>[];
+        for (final stages in byCard.values) {
+          final pick = pickCurrentStage(stages, manualId: stages.first['current_stage_id'] as String?);
+          if (pick.stage != null) items.add(pick);
+        }
+        if (items.isEmpty) return const SizedBox.shrink();
+        DateTime keyOf(CurrentStage c) => parseTime(c.stage!['due_at']) ?? DateTime(9999);
+        items.sort((a, b) => keyOf(a).compareTo(keyOf(b)));
+        final shown = items.take(4).toList();
         return Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-          SectionTitle('Lomba berjalan', count: running.length),
-          SizedBox(
-            height: 186,
-            child: ListView.separated(
-              scrollDirection: Axis.horizontal,
-              itemCount: running.length,
-              separatorBuilder: (_, __) => const SizedBox(width: 10),
-              itemBuilder: (context, i) => SizedBox(
-                width: 270,
-                child: CompetitionCard(card: running[i], onTap: () => openCard(context, running[i]['id'] as String)),
-              ),
-            ),
+          SectionTitle('Tahap sekarang', count: items.length),
+          FlatCard(
+            padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 4),
+            child: Column(children: [
+              for (var i = 0; i < shown.length; i++) ...[
+                if (i > 0) Divider(height: 1, color: hc.line),
+                _stageRow(context, shown[i]),
+              ],
+            ]),
           ),
         ]);
       },
+    );
+  }
+
+  Widget _stageRow(BuildContext context, CurrentStage pick) {
+    final hc = context.hc;
+    final s = pick.stage!;
+    final kind = kindVisual(s['kind'] as String?);
+    final done = asInt(s['done']);
+    final total = asInt(s['total']);
+    final goal = (s['goal'] as String? ?? '').trim();
+    final due = parseTime(s['due_at']);
+    return Pressable(
+      onTap: () => openCard(context, s['card_id'] as String),
+      semanticLabel: '${s['card_title'] ?? 'Lomba'}, tahap ${s['title'] ?? ''}',
+      child: Padding(
+        padding: const EdgeInsets.symmetric(vertical: 10),
+        child: Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
+          IconTile(kind.icon, tone: kind.tone, size: 40),
+          const SizedBox(width: 12),
+          Expanded(
+            child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+              Text(s['card_title'] as String? ?? 'Lomba',
+                  maxLines: 1, overflow: TextOverflow.ellipsis, style: context.tt.titleSmall),
+              const SizedBox(height: 2),
+              Text(
+                pick.waiting ? '${s['title'] ?? 'Tahap'} · menunggu hasil' : '${s['title'] ?? 'Tahap'}${total > 0 ? ' · $done/$total tugas' : ''}',
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: context.tt.bodySmall?.copyWith(color: hc.ink2),
+              ),
+              if (goal.isNotEmpty)
+                Text('Goal: $goal', maxLines: 1, overflow: TextOverflow.ellipsis,
+                    style: context.tt.bodySmall?.copyWith(color: hc.ink3)),
+              if (total > 0) ...[
+                const SizedBox(height: 6),
+                ClipRRect(
+                  borderRadius: BorderRadius.circular(99),
+                  child: LinearProgressIndicator(
+                    value: done / total,
+                    minHeight: 5,
+                    backgroundColor: hc.muted,
+                    color: hc.tone(kind.tone).strong,
+                  ),
+                ),
+              ],
+            ]),
+          ),
+          const SizedBox(width: 8),
+          if (!pick.waiting && due != null) dueTag(due),
+        ]),
+      ),
     );
   }
 }
@@ -440,9 +484,14 @@ class _Unassigned extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final hc = context.hc;
-    return Live<Rows>(
+    return Live<String?>(
+      stream: () => accountRepo.watchSetting(_dismissKey),
+      builder: (context, dismissedRaw) => Live<Rows>(
       stream: activityRepo.watchUnassigned,
-      builder: (context, rows) {
+      builder: (context, all) {
+        // Ditutup per lomba; muncul lagi kalau jumlah tugas tanpa PJ bertambah.
+        final dismissed = _decodeDismissed(dismissedRaw);
+        final rows = all.where((r) => asInt(r['n']) > (dismissed[r['id']] ?? 0)).toList();
         if (rows.isEmpty) return const SizedBox.shrink();
         final total = rows.fold<int>(0, (s, r) => s + asInt(r['n']));
         return Padding(
@@ -473,12 +522,31 @@ class _Unassigned extends StatelessWidget {
                   style: context.tt.titleSmall?.copyWith(color: hc.tone(Tone.coral).ink),
                 ),
               ),
-              Icon(Icons.chevron_right_rounded, color: hc.tone(Tone.coral).ink),
+              IconButton(
+                tooltip: 'Tutup',
+                icon: Icon(Icons.close_rounded, color: hc.tone(Tone.coral).ink),
+                onPressed: () {
+                  final next = {...dismissed, for (final r in rows) r['id'] as String: asInt(r['n'])};
+                  accountRepo.setSetting(_dismissKey, jsonEncode(next));
+                },
+              ),
             ]),
           ),
         );
       },
+      ),
     );
+  }
+
+  static const _dismissKey = 'tutup_tanpa_pj';
+
+  static Map<String, int> _decodeDismissed(String? raw) {
+    if (raw == null) return const {};
+    try {
+      final m = jsonDecode(raw);
+      if (m is Map) return {for (final e in m.entries) '${e.key}': e.value is int ? e.value as int : 0};
+    } catch (_) {}
+    return const {};
   }
 }
 

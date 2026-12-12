@@ -1,8 +1,13 @@
 package com.hihu.hihu_lomba
 
+import android.app.Activity
+import android.content.Intent
 import android.content.pm.PackageManager
 import android.os.Handler
 import android.os.Looper
+import android.provider.MediaStore
+import androidx.core.content.FileProvider
+import java.io.File
 import io.flutter.embedding.android.FlutterActivity
 import io.flutter.embedding.engine.FlutterEngine
 import io.flutter.plugin.common.MethodChannel
@@ -11,8 +16,12 @@ import io.flutter.plugin.common.MethodChannel
 // Channel "hihu/widget" dipakai app untuk meminta widget "Tugasku" menggambar ulang.
 // Channel "hihu/icon" membaca dan mengganti ikon app (AppIcon.kt).
 // Channel "hihu/kalender" menulis jadwal ke kalender HP (KalenderHp.kt).
+// Channel "hihu/kamera" memotret lewat app kamera bawaan (tanpa izin kamera).
+// Channel "hihu/pdf" merender halaman PDF untuk pratinjau (Berkas.kt).
 class MainActivity : FlutterActivity() {
     private var pendingCalendarPermission: MethodChannel.Result? = null
+    private var pendingPhoto: MethodChannel.Result? = null
+    private var photoFile: File? = null
     private val main = Handler(Looper.getMainLooper())
 
     override fun configureFlutterEngine(flutterEngine: FlutterEngine) {
@@ -45,6 +54,46 @@ class MainActivity : FlutterActivity() {
                 else -> result.notImplemented()
             }
         }
+        MethodChannel(messenger, "hihu/kamera").setMethodCallHandler { call, result ->
+            if (call.method != "ambil") {
+                result.notImplemented()
+            } else if (pendingPhoto != null) {
+                result.error("kamera", "Kamera sedang terbuka", null)
+            } else {
+                try {
+                    val dir = File(cacheDir, "kamera").apply { mkdirs() }
+                    val file = File(dir, "foto-${System.currentTimeMillis()}.jpg")
+                    val uri = FileProvider.getUriForFile(this, "$packageName.hihu_kamera", file)
+                    val intent = Intent(MediaStore.ACTION_IMAGE_CAPTURE)
+                        .putExtra(MediaStore.EXTRA_OUTPUT, uri)
+                        .addFlags(Intent.FLAG_GRANT_WRITE_URI_PERMISSION or Intent.FLAG_GRANT_READ_URI_PERMISSION)
+                    photoFile = file
+                    pendingPhoto = result
+                    @Suppress("DEPRECATION")
+                    startActivityForResult(intent, CAMERA_REQUEST)
+                } catch (e: Exception) {
+                    pendingPhoto = null
+                    photoFile = null
+                    result.error("kamera", "Tidak ada app kamera yang bisa dipakai", null)
+                }
+            }
+        }
+        MethodChannel(messenger, "hihu/pdf").setMethodCallHandler { call, result ->
+            val path = call.argument<String>("path")
+            if (path == null) {
+                result.error("pdf", "Berkas tidak ditemukan", null)
+                return@setMethodCallHandler
+            }
+            when (call.method) {
+                "jumlah" -> background(result, "pdf") { PdfHalaman.count(path) }
+                "halaman" -> {
+                    val index = call.argument<Number>("index")?.toInt() ?: 0
+                    val width = call.argument<Number>("width")?.toInt() ?: 1200
+                    background(result, "pdf") { PdfHalaman.render(path, index, width) }
+                }
+                else -> result.notImplemented()
+            }
+        }
         MethodChannel(messenger, "hihu/kalender").setMethodCallHandler { call, result ->
             when (call.method) {
                 "izin" -> {
@@ -72,8 +121,8 @@ class MainActivity : FlutterActivity() {
         }
     }
 
-    // Akses kalender di luar UI thread; hasilnya dikirim balik di UI thread.
-    private fun background(result: MethodChannel.Result, work: () -> Any?) {
+    // Kerja berat di luar UI thread; hasilnya dikirim balik di UI thread.
+    private fun background(result: MethodChannel.Result, code: String = "kalender", work: () -> Any?) {
         Thread {
             try {
                 val value = work()
@@ -81,9 +130,26 @@ class MainActivity : FlutterActivity() {
             } catch (e: SecurityException) {
                 main.post { result.error("izin", "Izin kalender belum diberikan", null) }
             } catch (e: Exception) {
-                main.post { result.error("kalender", e.message, null) }
+                main.post { result.error(code, if (code == "pdf") "PDF tidak bisa dibaca" else e.message, null) }
             }
         }.start()
+    }
+
+    @Deprecated("Dipakai untuk hasil kamera")
+    override fun onActivityResult(requestCode: Int, resultCode: Int, data: Intent?) {
+        super.onActivityResult(requestCode, resultCode, data)
+        if (requestCode != CAMERA_REQUEST) return
+        val result = pendingPhoto
+        val file = photoFile
+        pendingPhoto = null
+        photoFile = null
+        if (result == null) return
+        if (resultCode == Activity.RESULT_OK && file != null && file.exists() && file.length() > 0) {
+            result.success(file.absolutePath)
+        } else {
+            file?.delete()
+            result.success(null)
+        }
     }
 
     override fun onRequestPermissionsResult(requestCode: Int, permissions: Array<out String>, grantResults: IntArray) {
@@ -97,5 +163,6 @@ class MainActivity : FlutterActivity() {
 
     companion object {
         private const val CALENDAR_REQUEST = 4711
+        private const val CAMERA_REQUEST = 4712
     }
 }

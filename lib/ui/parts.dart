@@ -1,4 +1,6 @@
 import 'dart:async';
+import 'dart:convert';
+import 'dart:typed_data';
 
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
@@ -12,6 +14,7 @@ import 'kit.dart';
 import 'sync_sheet.dart';
 import 'theme.dart';
 import 'visuals.dart';
+import 'widgets.dart';
 
 /// Bagian layar yang dipakai di beberapa tempat.
 
@@ -45,7 +48,12 @@ class SyncChip extends StatelessWidget {
         return Pressable(
           onTap: () => showSyncSheet(context),
           semanticLabel: 'Status sinkron: $label. Ketuk untuk detail.',
-          child: Container(
+          // Area ketuk 48 dp, tampilan chip tetap ramping.
+          child: SizedBox(
+            height: 48,
+            child: Center(
+              widthFactor: 1,
+              child: Container(
             constraints: const BoxConstraints(minHeight: 32),
             padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
             decoration: BoxDecoration(
@@ -62,6 +70,8 @@ class SyncChip extends StatelessWidget {
                 ),
               ),
             ]),
+              ),
+            ),
           ),
         );
       },
@@ -451,4 +461,77 @@ class TaskRow extends StatelessWidget {
 Widget dueTag(DateTime? due, {bool done = false}) {
   if (due == null) return const SizedBox.shrink();
   return Tag(relativeDays(due), tone: dueTone(due, done: done), icon: Icons.schedule_rounded);
+}
+
+// ---------------------------------------------------------------------------
+// Profil di semua tab
+// ---------------------------------------------------------------------------
+
+/// Diisi HomeShell: membuka Profil & pengaturan dari tab mana pun.
+VoidCallback? openProfileHook;
+
+/// Foto profil di pojok kanan atas setiap tab, dengan tanda gerigi supaya
+/// jelas bahwa pengaturan ada di sini. Area sentuh 56 dp dan berjarak dari
+/// tombol lain.
+class ProfileButton extends StatelessWidget {
+  const ProfileButton({super.key});
+
+  @override
+  Widget build(BuildContext context) {
+    final hc = context.hc;
+    return Tooltip(
+      message: 'Profil & pengaturan',
+      child: Pressable(
+        onTap: () => openProfileHook?.call(),
+        semanticLabel: 'Profil dan pengaturan',
+        child: SizedBox(
+          width: 56,
+          height: 56,
+          child: Stack(alignment: Alignment.center, children: [
+            Live<String?>(
+              stream: todayRepo.watchMyName,
+              builder: (context, name) => Avatar(name, userId: currentUserId, size: 46),
+            ),
+            Positioned(
+              right: 2,
+              bottom: 2,
+              child: Container(
+                width: 22,
+                height: 22,
+                decoration: BoxDecoration(
+                  color: hc.anchor,
+                  shape: BoxShape.circle,
+                  border: Border.all(color: hc.paper, width: 2),
+                ),
+                child: Icon(Icons.settings_rounded, size: 12, color: hc.onAnchor),
+              ),
+            ),
+          ]),
+        ),
+      ),
+    );
+  }
+}
+
+// ---------------------------------------------------------------------------
+// Gambar kecil dari base64 (thumbnail berkas, logo)
+// ---------------------------------------------------------------------------
+
+final _thumbCache = <int, Uint8List>{};
+
+/// Gambar dari teks base64 yang disimpan di database. Hasil decode disimpan
+/// (maks. 200 gambar) supaya daftar panjang tidak decode ulang saat digulir.
+Widget base64Image(String data, {BoxFit fit = BoxFit.cover}) {
+  final key = data.hashCode ^ data.length;
+  var bytes = _thumbCache[key];
+  if (bytes == null) {
+    try {
+      bytes = base64Decode(data);
+    } catch (_) {
+      return const SizedBox.shrink();
+    }
+    if (_thumbCache.length > 200) _thumbCache.remove(_thumbCache.keys.first);
+    _thumbCache[key] = bytes;
+  }
+  return Image.memory(bytes, fit: fit, gaplessPlayback: true, errorBuilder: (_, __, ___) => const SizedBox.shrink());
 }

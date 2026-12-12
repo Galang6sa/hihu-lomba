@@ -1160,6 +1160,20 @@ Future<T?> showOptionsSheet<T>(BuildContext context, {required String title, Str
   );
 }
 
+/// Pesan yang tetap muncul walau layar asalnya sudah ditutup (mis. hasil
+/// unggahan yang selesai di latar).
+final appMessenger = GlobalKey<ScaffoldMessengerState>();
+
+void showGlobalMessage(String message, {String? actionLabel, VoidCallback? onAction}) {
+  appMessenger.currentState
+    ?..hideCurrentSnackBar()
+    ..showSnackBar(SnackBar(
+      content: Text(message),
+      duration: Duration(milliseconds: onAction == null ? 3200 : 5000),
+      action: onAction == null ? null : SnackBarAction(label: actionLabel ?? 'Buka', onPressed: onAction),
+    ));
+}
+
 void showMessage(BuildContext context, String message, {String? actionLabel, VoidCallback? onAction}) {
   final messenger = ScaffoldMessenger.maybeOf(context);
   if (messenger == null) return;

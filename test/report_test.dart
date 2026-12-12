@@ -38,4 +38,30 @@ void main() {
     expect(text, contains('LKTI X merupakan kompetisi karya tulis tingkat nasional yang diselenggarakan oleh BEM Y.'));
     expect(proposalGoals(lomba: 'LKTI X', target: 'Juara 1').first, 'Mencapai target tim: Juara 1.');
   });
+
+  test('penanda tangan dan layout ikut tersimpan', () {
+    const meta = ReportMeta(
+      layout: PdfLayout.formal,
+      signers: [Signer(jabatan: 'Ketua Tim'), Signer(jabatan: 'Wakil Dekan', nama: 'Dr. A', nomor: '1980', kelompok: 'mengetahui')],
+    );
+    final back = ReportMeta.decode(meta.encode());
+    expect(back.layout, PdfLayout.formal);
+    expect(back.signers.length, 2);
+    expect(back.signers.last.nama, 'Dr. A');
+    expect(back.signers.last.kelompok, 'mengetahui');
+    expect(back.copyWith(clearTingkat: true).signers.length, 2);
+    expect(ReportMeta.decode('{"layout":"aneh"}').layout, PdfLayout.modern);
+  });
+
+  test('urutan penanda tangan: lomba, bawaan tim, lalu sederhana', () {
+    const own = [Signer(jabatan: 'Kepala Sekolah', kelompok: 'menyetujui')];
+    const team = [Signer(jabatan: 'Ketua Tim'), Signer(jabatan: 'Pembina OSIS', kelompok: 'mengetahui')];
+    expect(resolveSigners(own: own, teamDefault: team, kepada: ''), own);
+    expect(resolveSigners(own: const [], teamDefault: team, kepada: ''), team);
+    final simple = resolveSigners(own: const [], teamDefault: const [], kepada: 'Wakil Rektor III');
+    expect(simple.map((s) => s.jabatan), ['Ketua Tim', 'Dosen Pembimbing', 'Wakil Rektor III']);
+    expect(decodeSigners('[{"jabatan": ""}, {"jabatan": "Ketua", "kelompok": "x"}]').single.kelompok, 'pengusul');
+    expect(decodeSigners('rusak'), isEmpty);
+    expect(encodeSigners(const []), isNull);
+  });
 }

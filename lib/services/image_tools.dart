@@ -60,6 +60,24 @@ Future<String?> makeAvatar(Uint8List bytes) async {
   return text.length > 90000 ? null : text;
 }
 
+/// Thumbnail berkas gambar untuk tampilan kotak: sisi terpanjang 240 px,
+/// JPEG, base64 (maks. ±18 KB). Disimpan di baris berkas supaya tampil offline.
+Future<String?> makeThumb(Uint8List bytes) async {
+  final raw = await _decode(bytes, 240);
+  if (raw == null) return null;
+  final (rgba, width, height) = raw;
+  final encoded = await Isolate.run(() {
+    final image = img.Image.fromBytes(width: width, height: height, bytes: rgba.buffer, numChannels: 4, order: img.ChannelOrder.rgba);
+    for (final q in const [72, 60, 48]) {
+      final jpg = img.encodeJpg(image, quality: q);
+      if (jpg.length < 16000) return jpg;
+    }
+    return img.encodeJpg(image, quality: 40);
+  });
+  final text = base64Encode(encoded);
+  return text.length > 23000 ? null : text;
+}
+
 Future<(Uint8List, int, int)?> _decode(Uint8List bytes, int maxSide) async {
   try {
     final buffer = await ui.ImmutableBuffer.fromUint8List(bytes);

@@ -16,7 +16,9 @@ Baca guidebook yang kulampirkan atau kutempel di bawah, lalu jawab HANYA dengan 
   "link_guidebook": "https://... (kosongkan jika tidak ada)",
   "tema": "Tema atau subtema lomba",
   "tahapan": [
-    {"nama": "Pendaftaran & pengumpulan abstrak", "mulai": "2026-12-07", "deadline": "2026-12-20", "jam": "23:59"}
+    {"nama": "Pendaftaran & pengumpulan abstrak", "mulai": "2026-12-07", "deadline": "2026-12-20", "jam": "23:59",
+     "berkas": ["Abstrak"],
+     "kriteria": [{"nama": "Kesesuaian tema", "bobot": 40, "catatan": ""}]}
   ],
   "persyaratan": ["KTM atau surat keterangan mahasiswa aktif", "Surat orisinalitas bermaterai"],
   "berkas_wajib": ["Abstrak", "Full paper", "Slide presentasi final"],
@@ -37,12 +39,15 @@ Aturan:
 - "bobot" berupa angka persen tanpa tanda %. Kosongkan (null) jika guidebook tidak menyebut bobot.
 - Urutkan tahapan dari yang paling awal.
 - "persyaratan" berisi dokumen administrasi peserta; "berkas_wajib" berisi karya yang dikumpulkan.
+- Jika tiap tahap dinilai dengan kriteria berbeda (mis. penyisihan menilai abstrak, final menilai presentasi),
+  isi "kriteria" di dalam tahap itu. "kriteria" di luar tahapan hanya untuk kriteria yang berlaku umum.
+- "berkas" di dalam tahap berisi karya yang dikumpulkan pada tahap itu.
 
 Guidebook:
 ''';
 
 class ImportedStage {
-  const ImportedStage(this.title, this.due, {this.start});
+  const ImportedStage(this.title, this.due, {this.start, this.criteria = const [], this.deliverables = const []});
 
   final String title;
 
@@ -51,6 +56,12 @@ class ImportedStage {
 
   /// Waktu lokal. Jam 23.59 berarti hanya tanggal (deadline akhir hari).
   final DateTime? due;
+
+  /// Kriteria penilaian khusus tahap ini (kalau berbeda antar tahap).
+  final List<CriteriaRow> criteria;
+
+  /// Berkas yang dikumpulkan di tahap ini.
+  final List<String> deliverables;
 }
 
 class CriteriaRow {
@@ -159,6 +170,33 @@ DateTime? parseImportDate(String? date, String? time) {
   return DateTime(int.parse(d.group(1)!), int.parse(d.group(2)!), int.parse(d.group(3)!), hour, minute);
 }
 
+/// JSON dari AI sering sedikit menyimpang: tanda kutip miring, koma di akhir
+/// daftar, atau komentar //. Coba baca apa adanya dulu, lalu versi yang
+/// dirapikan. Null jika tetap tidak terbaca.
+Object? lenientJsonDecode(String text) {
+  try {
+    return jsonDecode(text);
+  } on FormatException {
+    // lanjut ke versi yang dirapikan
+  }
+  var t = text
+      .replaceAll(RegExp(r'[\u201C\u201D\u201E\u201F\u2033]'), '"')
+      .replaceAll(RegExp(r'[\u2018\u2019]'), "'")
+      .replaceAll('\u00A0', ' ');
+  // Komentar // sampai akhir baris (di luar string, cukup untuk jawaban AI).
+  t = t.split('\n').map((line) {
+    final i = line.indexOf(RegExp(r'(^|[\s,\[{])//'));
+    return i < 0 ? line : line.substring(0, line.indexOf('//', i));
+  }).join('\n');
+  // Koma sebelum ] atau }.
+  t = t.replaceAllMapped(RegExp(r',(\s*[\]}])'), (m) => m.group(1)!);
+  try {
+    return jsonDecode(t);
+  } on FormatException {
+    return null;
+  }
+}
+
 /// Membaca jawaban AI. Boleh berisi teks lain atau pagar ```json; yang dipakai
 /// adalah objek JSON pertama sampai kurung kurawal terakhir.
 GuidebookImport parseGuidebookJson(String raw) {
@@ -167,10 +205,8 @@ GuidebookImport parseGuidebookJson(String raw) {
   if (start < 0 || end <= start) {
     throw const FormatException('Tidak ada JSON di teks itu. Tempel seluruh jawaban AI, termasuk tanda { dan }.');
   }
-  final Object? decoded;
-  try {
-    decoded = jsonDecode(raw.substring(start, end + 1));
-  } on FormatException {
+  final Object? decoded = lenientJsonDecode(raw.substring(start, end + 1));
+  if (decoded == null) {
     throw const FormatException('JSON-nya rusak atau terpotong. Minta AI mengulang jawabannya, lalu tempel lagi.');
   }
   if (decoded is! Map) throw const FormatException('Bentuk JSON tidak sesuai prompt.');
@@ -186,7 +222,16 @@ GuidebookImport parseGuidebookJson(String raw) {
         final due = parseImportDate(_text(s['deadline'] ?? s['tanggal']), _text(s['jam']));
         final rawStart = parseImportDate(_text(s['mulai'] ?? s['start']), '00:00');
         final start = rawStart != null && due != null && rawStart.isBefore(due) ? rawStart : null;
-        stages.add(ImportedStage(name, due, start: start));
+        final rawStageCriteria = s['kriteria'] ?? s['criteria'];
+        stages.add(ImportedStage(
+          name,
+          due,
+          start: start,
+          criteria: rawStageCriteria is List
+              ? rawStageCriteria.map(CriteriaRow.fromJson).whereType<CriteriaRow>().toList()
+              : const [],
+          deliverables: _strings(s['berkas'] ?? s['berkas_wajib']),
+        ));
       } else if (s is String && s.trim().isNotEmpty) {
         stages.add(ImportedStage(s.trim(), null));
       }

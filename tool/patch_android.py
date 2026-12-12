@@ -89,6 +89,16 @@ RECEIVERS = """        <!-- Pengingat deadline (flutter_local_notifications) -->
         </receiver>
 """
 
+CAMERA_PROVIDER = """        <!-- Foto dari kamera (tool/android/kotlin/Berkas.kt) -->
+        <provider
+            android:name=".KameraProvider"
+            android:authorities="${applicationId}.hihu_kamera"
+            android:exported="false"
+            android:grantUriPermissions="true">
+            <meta-data android:name="android.support.FILE_PROVIDER_PATHS" android:resource="@xml/hihu_kamera_paths" />
+        </provider>
+"""
+
 DESUGAR_LIB = "com.android.tools:desugar_jdk_libs:2.1.4"
 
 WIDGET_RECEIVER = """        <!-- Widget layar utama "Tugasku" (tool/android/kotlin/TugasWidget.kt) -->
@@ -226,6 +236,12 @@ def patch_manifest() -> None:
         line_start = text.rfind("\n", 0, close) + 1
         end = line_start if text[line_start:close].strip() == "" else close
         text = text[:end] + WIDGET_RECEIVER + text[end:]
+
+    if ".KameraProvider" not in text:
+        close = text.index("</application>")
+        line_start = text.rfind("\n", 0, close) + 1
+        end = line_start if text[line_start:close].strip() == "" else close
+        text = text[:end] + CAMERA_PROVIDER + text[end:]
 
     if "ScheduledNotificationBootReceiver" not in text:
         close = text.index("</application>")

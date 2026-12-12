@@ -26,7 +26,7 @@ class ImportGuidebookScreen extends StatefulWidget {
   State<ImportGuidebookScreen> createState() => _ImportGuidebookScreenState();
 }
 
-class _ImportGuidebookScreenState extends State<ImportGuidebookScreen> {
+class _ImportGuidebookScreenState extends State<ImportGuidebookScreen> with WidgetsBindingObserver {
   final _answer = TextEditingController();
   GuidebookImport? _result;
   String? _error;
@@ -34,9 +34,30 @@ class _ImportGuidebookScreenState extends State<ImportGuidebookScreen> {
   bool _busy = false;
 
   @override
+  void initState() {
+    super.initState();
+    WidgetsBinding.instance.addObserver(this);
+  }
+
+  @override
   void dispose() {
+    WidgetsBinding.instance.removeObserver(this);
     _answer.dispose();
     super.dispose();
+  }
+
+  /// Kembali dari app AI dengan jawaban di clipboard: langsung dibaca, tidak
+  /// perlu menekan tombol tempel.
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    if (state != AppLifecycleState.resumed || _answer.text.trim().isNotEmpty || _result != null) return;
+    Clipboard.getData(Clipboard.kTextPlain).then((data) {
+      final text = data?.text ?? '';
+      if (!mounted || text == guidebookPrompt || !text.contains('{') || !text.contains('tahapan')) return;
+      _answer.text = text;
+      _read();
+      if (_result != null) showMessage(context, 'Jawaban AI dari clipboard sudah dibaca. Cek pratinjaunya.');
+    });
   }
 
   Future<void> _copyPrompt() async {
@@ -243,7 +264,12 @@ class _Preview extends StatelessWidget {
           Text('Tema: ${data.theme}', style: context.tt.bodyMedium),
         ],
         group('Tahapan', [
-          for (final s in data.stages) '${s.title}${s.due == null ? '' : ' — ${formatDate(s.due, withTime: s.due!.hour != 23)}'}',
+          for (final s in data.stages)
+            [
+              '${s.title}${s.due == null ? '' : ' — ${formatDate(s.due, withTime: s.due!.hour != 23)}'}',
+              if (s.criteria.isNotEmpty) '${s.criteria.length} kriteria khusus',
+              if (s.deliverables.isNotEmpty) 'berkas: ${s.deliverables.join(', ')}',
+            ].join(' · '),
         ]),
         group('Persyaratan (jadi to-do yang selesai saat dilampiri)', data.requirements),
         group('Berkas wajib', data.deliverables),

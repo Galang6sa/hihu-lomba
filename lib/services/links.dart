@@ -23,6 +23,13 @@ String? inviteLink(String codeOrToken) {
   return Uri.https('${parts[0].toLowerCase()}.github.io', '/${parts[1]}/gabung/', {'k': codeOrToken}).toString();
 }
 
+/// Halaman kebijakan privasi di GitHub Pages (docs/privasi/index.html).
+String? privacyLink() {
+  final parts = githubRepo.split('/');
+  if (parts.length != 2 || parts.any((s) => s.isEmpty)) return null;
+  return Uri.https('${parts[0].toLowerCase()}.github.io', '/${parts[1]}/privasi/').toString();
+}
+
 /// Teks siap kirim ke grup WA: link (jika ada) + kode untuk diketik manual.
 String inviteMessage({required String what, required String codeOrToken}) {
   final link = inviteLink(codeOrToken);

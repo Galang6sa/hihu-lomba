@@ -264,6 +264,32 @@ Rekomendasi lomba lintas tim tidak ikut, karena bertentangan dengan posisi "alat
 | Ekspor PDF | Dibuat di HP dengan paket `pdf` (Dart murni, jalan offline): laporan LPJ/SKPI dan proposal bantuan dana. RAB dan isian (tingkat, kampus, kota, tujuan, NIM) disimpan di lomba | Tanpa server; isian tidak diketik ulang |
 | Kalender HP | Menulis langsung lewat CalendarContract (kode Kotlin sendiri); izin kalender diminta saat tombol ditekan. Acara yang sama diperbarui, tidak dobel | Mengubah keputusan lama "tanpa izin kalender", karena menambah banyak jadwal sekaligus tidak bisa lewat intent satu per satu |
 
+## Gelombang audit UX 12 Des 2026 (satu update)
+
+Hasil audit UX dan revisi pengguna dikerjakan dalam satu `update.md`.
+
+| Hal | Keputusan | Alasan |
+| --- | --- | --- |
+| Navigasi | Tiga tab (Hari ini, Lomba, Tim) + tombol + yang memekar menjadi panel 4 kolom: Tugas, Unggah, Catatan, To-do AI, Lomba, Guidebook AI, Tim, Gabung. Tombol + berubah jadi ×; tombol kembali menutup panel | Referensi pengguna (Opsi A); aksi yang sering dipakai satu ketukan dari mana saja |
+| Notifikasi | Notifikasi bawaan HP, tanpa tab notifikasi di app. Kanal terpisah (tugas, review, sebutan, deadline, kesiapan, ringkasan), dikelompokkan per lomba, tombol Selesai dan Tunda di notifikasi tugas, ketukan membuka tugas atau catatannya | Pilihan pengguna; tidak menambah layar, pengguna mengatur suara per jenis di pengaturan HP |
+| Ringkasan pagi | Satu notifikasi tenang per hari (bawaan jam 6, bisa diubah atau dimatikan), hanya di hari yang ada tenggat, tugas lewat, atau tahap dekat | Pengganti tab notifikasi tanpa spam |
+| Profil | Avatar 56 dp dengan lencana gigi di kanan atas tiap tab, membuka "Profil & pengaturan" | Dulu susah dipencet dan pengaturan susah dicari |
+| Tahap aktif | Otomatis dari tanggal hari ini (periode yang mencakup hari ini, lalu deadline terdekat, lalu tahap tanpa tanggal, lalu "Menunggu hasil"); ketua bisa memilih manual (`cards.current_stage_id`) | Lomba bertahap; default benar tanpa diisi |
+| Per tahap | Tujuan tahap, kriteria penilaian, dan berkas wajib per tahap (tidak dicampur dengan kriteria umum). AI guidebook mengisinya per tahap. Tab Tugas memfilter tahap aktif secara bawaan | Penilaian tiap tahap berbeda; to-do fokus ke tahap berjalan |
+| Kalender | Satu kalender dengan dua lapisan yang bisa dicentang: Timeline lomba (tahap) dan Timeline tim (tugas). Lapisan yang tidak dicentang tampil samar, bukan hilang. Bisa dibagikan sebagai gambar | Jawaban pengguna; rencana tim tetap terlihat terhadap deadline resmi |
+| Berkas | Tampilan daftar atau kotak seperti Drive, thumbnail gambar, pratinjau gambar dan PDF di dalam app (PdfRenderer bawaan Android), kamera langsung, antrean unggah yang lanjut sendiri saat sinyal kembali | Tidak perlu pindah ke browser untuk mengecek isi |
+| Pilih banyak | Tahan lama di semua daftar + tombol "Pilih" yang terlihat; menu satu item lewat tombol ⋯ | Tahan lama dulu kadang hanya membuka menu |
+| To-do AI | Prompt menyusun to-do per tahap/fokus, ditempel balik dengan pratinjau; tahap, kategori, dan PJ dicocokkan dengan nama | Mengikuti pola AI guidebook tanpa API key |
+| Dana/RAB | Layar Dana sendiri yang menyimpan langsung, dipakai proposal | RAB dulu hanya tersimpan saat membuat PDF |
+| PDF | Tiga layout (Formal kampus: Times 12, margin 4-4-3-3; Modern; Ringkas tanpa sampul). Sampul berlogo institusi + lomba/tim, kop surat, kolom tanda tangan yang bisa diatur (pengusul, mengetahui, menyetujui) dengan susunan kampus/sekolah; kop dan penanda tangan bisa jadi bawaan tim (ketua) | Format proposal/LPJ kampus dan sekolah butuh beberapa pihak bertanda tangan dan logo di sampul |
+| Portofolio | PDF semua lomba selesai milik pengguna dari Profil | Untuk SKPI, beasiswa, CV |
+| Recap | Paspor + scrapbook: sampul, halaman data dengan baris mesin, satu cap bertanggal per tahap (Lolos/Gugur/Diikuti/Menanti), halaman tempel (polaroid dokumentasi, keputusan yang disematkan, hari tersibuk), turus kontribusi, cap hasil. Konfeti dan latar bergerak dihapus; kalimat dari data. Dibagikan 9:16 atau 1:1 | Recap lama terasa generik |
+| Pesan error | Bahasa manusia, detail teknis disembunyikan di "Detail untuk admin"; batal login tidak memunculkan error | Pengguna awam tidak perlu membaca kode error |
+| Laporan masalah | Lewat menu bagikan HP (WA, email) dengan info diagnosa otomatis | Pengguna tidak punya akun GitHub |
+| Privasi | Halaman kebijakan privasi di GitHub Pages (`docs/privasi/`), ditautkan dari login dan Profil | Syarat verifikasi login Google dan kepercayaan pengguna |
+| Tablet | Isi dibatasi 720 dp di tengah layar | Versi sederhana; tata letak dua panel nanti |
+| Lomba baru | "Buat sekarang, lengkapi nanti" setelah nama | Jalur cepat, tahapan bawaan tanpa tanggal |
+
 ## Risiko utama
 
 Risiko terbesar bukan teknis: tim kembali ke grup WA karena mengisi aplikasi terasa lebih lambat.

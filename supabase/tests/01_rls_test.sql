@@ -579,5 +579,36 @@ select set_config('request.jwt.claim.sub', :'userE', false) as _ \gset
 set role authenticated;
 select tes.expect_error('select public.delete_my_account()', '23514', 'ketua terakhir harus menunjuk ketua lain dulu');
 
+-- ------------------------------------------------------------------
+-- Tahapan (goal, kriteria, tahap aktif), thumbnail, kop tim
+-- ------------------------------------------------------------------
+reset role;
+insert into public.cards (team_id, title, kind) values (:'team', 'Lomba Lain', 'lainnya') returning id as card_x \gset
+insert into public.card_stages (card_id, team_id, title, position) values (:'card_x', :'team', 'Final', 0) returning id as stage_x \gset
+
+select set_config('request.jwt.claim.sub', :'userB', false) as _ \gset
+set role authenticated;
+update public.card_stages set goal = 'Abstrak lolos 50 besar', criteria_table = '[["Kriteria","Bobot"],["Orisinalitas","40%"]]' where id = :'stage1';
+select tes.check((select goal from public.card_stages where id = :'stage1') = 'Abstrak lolos 50 besar', 'anggota bisa mengisi goal tahap');
+update public.cards set current_stage_id = :'stage1' where id = :'card1';
+select tes.check((select current_stage_id from public.cards where id = :'card1') = :'stage1'::uuid, 'anggota bisa memilih tahap aktif');
+select tes.expect_error(format('update public.cards set current_stage_id = %L where id = %L', :'stage_x', :'card1'), '23514',
+  'tahap aktif dari lomba lain ditolak');
+select tes.expect_error(format('update public.files set thumb_data = repeat(%L, 24001) where card_id = %L', 'a', :'card1'), '23514',
+  'thumbnail berkas dibatasi ukurannya');
+update public.teams set institution_name = 'Universitas Contoh' where id = :'team';
+select tes.check((select institution_name from public.teams where id = :'team') is null, 'anggota biasa tidak bisa mengubah kop tim');
+
+reset role; select set_config('request.jwt.claim.sub', :'userE', false) as _ \gset
+set role authenticated;
+update public.teams set institution_name = 'Universitas Contoh', report_signers = '[{"jabatan":"Ketua Tim","nama":"Eka","nomor":"","kelompok":"pengusul"}]'
+  where id = :'team';
+select tes.check((select institution_name from public.teams where id = :'team') = 'Universitas Contoh', 'ketua bisa mengisi kop tim');
+
+reset role;
+delete from public.card_stages where id = :'stage1';
+select tes.check((select current_stage_id from public.cards where id = :'card1') is null, 'tahap aktif kembali otomatis kalau tahapnya dihapus');
+delete from public.cards where id = :'card_x';
+
 reset role;
 \echo 'SEMUA TES LULUS'

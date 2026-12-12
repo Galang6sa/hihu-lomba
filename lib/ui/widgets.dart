@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
-import 'package:supabase_flutter/supabase_flutter.dart';
+
+import '../data/errors.dart';
 
 import 'kit.dart';
 import 'mascot.dart';
@@ -18,7 +19,7 @@ class Live<T> extends StatefulWidget {
 }
 
 class _LiveState<T> extends State<Live<T>> {
-  late final Stream<T> _stream = widget.stream();
+  late Stream<T> _stream = widget.stream();
 
   @override
   Widget build(BuildContext context) {
@@ -32,8 +33,14 @@ class _LiveState<T> extends State<Live<T>> {
               compact: true,
               pose: Pose.panik,
               who: Cast.koko,
-              title: 'Gagal memuat data',
-              message: '${snapshot.error}',
+              title: 'Bagian ini gagal dimuat',
+              message: '${friendlyError(snapshot.error!)} Datamu yang lain tetap aman di HP.',
+              action: PillButton(
+                label: 'Coba lagi',
+                icon: Icons.refresh_rounded,
+                kind: PillKind.soft,
+                onPressed: () => setState(() => _stream = widget.stream()),
+              ),
             ),
           );
         }
@@ -46,28 +53,8 @@ class _LiveState<T> extends State<Live<T>> {
   }
 }
 
-/// Pesan error yang bisa dibaca manusia (pesan RPC Supabase sudah berbahasa Indonesia).
-String errorMessage(Object error) {
-  if (error is PostgrestException) return error.message;
-  if (error is AuthException) return error.message;
-  if (error is FunctionException) {
-    final details = error.details;
-    if (details is Map && details['error'] != null) return details['error'].toString();
-    return 'Server menolak permintaan (kode ${error.status}). Coba lagi saat online.';
-  }
-  if (error is StorageException) {
-    final code = error.statusCode ?? '';
-    if (code == '413' || error.message.toLowerCase().contains('size')) return 'Berkas terlalu besar (maksimal 20 MB).';
-    if (code == '403' || code == '401') return 'Kamu tidak punya izin mengubah berkas di lomba ini.';
-    if (code == '404') return 'Berkas tidak ditemukan di server. Mungkin sudah dihapus.';
-    return 'Berkas gagal diproses: ${error.message}';
-  }
-  final text = error.toString();
-  if (text.contains('SocketException') || text.contains('ClientException')) {
-    return 'Tidak ada koneksi. Aksi ini butuh internet.';
-  }
-  return text.replaceFirst('Exception: ', '').replaceFirst('Bad state: ', '');
-}
+/// Pesan error yang bisa dibaca manusia (lihat data/errors.dart).
+String errorMessage(Object error) => friendlyError(error);
 
 /// Menjalankan aksi dan menampilkan error-nya sebagai snackbar.
 Future<bool> runAction(BuildContext context, Future<void> Function() action, {String? success}) async {

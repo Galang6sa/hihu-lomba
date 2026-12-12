@@ -528,13 +528,13 @@ class _NewLombaStepperState extends State<NewLombaStepper> {
             return Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
               const SizedBox(height: 20),
               Text('Template tim', style: context.tt.titleSmall),
-              Text('Tahan lama untuk ganti nama atau hapus.', style: context.tt.bodySmall?.copyWith(color: context.hc.ink3)),
+              Text('Ketuk ⋯ untuk ganti nama atau hapus.', style: context.tt.bodySmall?.copyWith(color: context.hc.ink3)),
               const SizedBox(height: 8),
               for (final t in templates)
                 Padding(
                   padding: const EdgeInsets.only(bottom: 8),
-                  child: GestureDetector(
-                    onLongPress: () => _templateOptions(t),
+                  child: Row(children: [
+                    Expanded(
                     child: _ChoiceCard(
                       title: t['name'] as String? ?? 'Template',
                       subtitle: [
@@ -545,7 +545,13 @@ class _NewLombaStepperState extends State<NewLombaStepper> {
                       selected: _templateId == t['id'],
                       onTap: () => _useTemplate(t),
                     ),
-                  ),
+                    ),
+                    IconButton(
+                      tooltip: 'Pilihan template',
+                      icon: const Icon(Icons.more_horiz_rounded),
+                      onPressed: () => _templateOptions(t),
+                    ),
+                  ]),
                 ),
             ]);
           },
@@ -578,9 +584,17 @@ class _NewLombaStepperState extends State<NewLombaStepper> {
       nextLabel: 'Lanjut',
       onBack: _back,
       onNext: _title.text.trim().isEmpty ? null : () => setState(() => _step = 2),
+      busy: _busy,
+      // Jalur cepat: tahapan bawaan tanpa tanggal, bisa dilengkapi di halaman lomba.
+      secondary: TextButton.icon(
+        onPressed: _title.text.trim().isEmpty || _busy ? null : _create,
+        icon: const Icon(Icons.bolt_rounded),
+        label: const Text('Buat sekarang, lengkapi nanti'),
+      ),
       child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
         TextField(
           controller: _title,
+          onChanged: (_) => setState(() {}),
           autofocus: _title.text.isEmpty,
           textCapitalization: TextCapitalization.sentences,
           style: context.tt.bodyLarge,
@@ -664,7 +678,7 @@ class _NewLombaStepperState extends State<NewLombaStepper> {
                     final s = _stages[i];
                     final picked = await pickStageSchedule(context, title: s.title, start: s.start, due: s.due);
                     if (picked != null && mounted) {
-                      setState(() => _stages[i] = ImportedStage(s.title, picked.$2, start: picked.$1));
+                      setState(() => _stages[i] = ImportedStage(s.title, picked.$2, start: picked.$1, criteria: s.criteria, deliverables: s.deliverables));
                     }
                   },
                 ),
