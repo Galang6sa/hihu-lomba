@@ -444,7 +444,11 @@ class _GanttState extends State<_Gantt> {
   late DateTime _from;
   late int _days;
 
-  void _range() => (_from, _days) = _ganttRange(widget.items);
+  void _range() {
+    final (from, days) = _ganttRange(widget.items);
+    _from = from;
+    _days = days;
+  }
 
   @override
   void initState() {
