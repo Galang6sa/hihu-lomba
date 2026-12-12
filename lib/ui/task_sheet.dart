@@ -9,6 +9,7 @@ import '../domain/templates.dart';
 import 'card_screen.dart' show pickDeadline;
 import 'kit.dart';
 import 'parts.dart';
+import 'theme.dart';
 import 'widgets.dart';
 
 /// Sheet tugas baru, bisa dibuka dari halaman lomba maupun panel tombol +.

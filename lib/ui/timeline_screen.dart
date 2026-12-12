@@ -4,6 +4,7 @@ import 'dart:ui' as ui;
 
 import 'package:file_selector/file_selector.dart' as fs;
 import 'package:flutter/material.dart';
+import 'package:flutter/semantics.dart' show SemanticsProperties;
 import 'package:path/path.dart' as pth;
 import 'package:path_provider/path_provider.dart';
 import 'package:share_plus/share_plus.dart';
