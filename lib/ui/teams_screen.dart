@@ -145,11 +145,9 @@ class _TeamFolder extends StatelessWidget {
       onTap: () => openTeam(context, team['id'] as String),
       semanticLabel: 'Buka tim $name',
       child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-        // Foto/logo tim tampil di daftar, bukan hanya di halaman tim.
-        if (team['logo_data'] != null) ...[
-          LogoBadge(data: team['logo_data'] as String?, size: 40, radius: 12, fallback: const SizedBox.shrink()),
-          const SizedBox(height: 10),
-        ],
+        // Foto/logo tim selalu tampil di daftar; tanpa logo, inisial berwarna.
+        TeamAvatar(name: name, logo: team['logo_data'] as String?, size: 40, radius: 12),
+        const SizedBox(height: 10),
         Text(name, maxLines: 2, overflow: TextOverflow.ellipsis, style: context.tt.titleLarge?.copyWith(color: fg)),
         const SizedBox(height: 4),
         Text(
@@ -342,10 +340,8 @@ class _TeamScreenState extends State<TeamScreen> {
                             },
                           ),
                         ),
-                        if (team != null) ...[
-                          const SizedBox(height: 8),
-                          Appear(index: 1, child: _JoinCodeChip(code: team['join_code'] as String? ?? '')),
-                        ],
+                        const SizedBox(height: 8),
+                        Appear(index: 1, child: _JoinCodeChip(code: team['join_code'] as String? ?? '')),
                         if (wins.isNotEmpty) ...[
                           SectionTitle('Prestasi', count: wins.length),
                           SizedBox(

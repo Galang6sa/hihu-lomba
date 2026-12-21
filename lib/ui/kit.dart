@@ -372,12 +372,15 @@ class CircleIconButton extends StatelessWidget {
 // ---------------------------------------------------------------------------
 
 class Tag extends StatelessWidget {
-  const Tag(this.text, {super.key, this.tone = Tone.neutral, this.icon, this.strong = false});
+  const Tag(this.text, {super.key, this.tone = Tone.neutral, this.icon, this.strong = false, this.leading});
 
   final String text;
   final Tone tone;
   final IconData? icon;
   final bool strong;
+
+  /// Pengganti ikon, mis. avatar tim kecil.
+  final Widget? leading;
 
   @override
   Widget build(BuildContext context) {
@@ -385,12 +388,15 @@ class Tag extends StatelessWidget {
     final bg = strong ? t.strong : t.soft;
     final fg = strong ? t.onStrong : t.ink;
     return Container(
-      padding: EdgeInsets.fromLTRB(icon == null ? 10 : 8, 4, 10, 4),
+      padding: EdgeInsets.fromLTRB(leading != null ? 4 : (icon == null ? 10 : 8), 4, 10, 4),
       decoration: BoxDecoration(color: bg, borderRadius: BorderRadius.circular(99)),
       child: Row(
         mainAxisSize: MainAxisSize.min,
         children: [
-          if (icon != null) ...[Icon(icon, size: 14, color: fg), const SizedBox(width: 4)],
+          if (leading != null)
+            ...[leading!, const SizedBox(width: 5)]
+          else if (icon != null)
+            ...[Icon(icon, size: 14, color: fg), const SizedBox(width: 4)],
           ConstrainedBox(
             constraints: const BoxConstraints(maxWidth: 220),
             child: Text(
@@ -415,6 +421,7 @@ class ChoicePill extends StatelessWidget {
     required this.onTap,
     this.count,
     this.icon,
+    this.leading,
   });
 
   final String label;
@@ -422,6 +429,9 @@ class ChoicePill extends StatelessWidget {
   final VoidCallback? onTap;
   final int? count;
   final IconData? icon;
+
+  /// Pengganti ikon, mis. avatar tim kecil.
+  final Widget? leading;
 
   @override
   Widget build(BuildContext context) {
@@ -435,7 +445,7 @@ class ChoicePill extends StatelessWidget {
       child: AnimatedContainer(
         duration: const Duration(milliseconds: 180),
         constraints: const BoxConstraints(minHeight: 40),
-        padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 9),
+        padding: EdgeInsets.fromLTRB(leading != null ? 8 : 16, 9, 16, 9),
         decoration: BoxDecoration(
           color: bg,
           borderRadius: BorderRadius.circular(99),
@@ -444,7 +454,10 @@ class ChoicePill extends StatelessWidget {
         child: Row(
           mainAxisSize: MainAxisSize.min,
           children: [
-            if (icon != null) ...[Icon(icon, size: 16, color: fg), const SizedBox(width: 6)],
+            if (leading != null)
+              ...[leading!, const SizedBox(width: 8)]
+            else if (icon != null)
+              ...[Icon(icon, size: 16, color: fg), const SizedBox(width: 6)],
             Text(label, style: context.tt.labelLarge?.copyWith(color: fg)),
             if (count != null) ...[
               const SizedBox(width: 6),
@@ -525,17 +538,23 @@ class SectionTitle extends StatelessWidget {
       padding: EdgeInsets.only(top: top, bottom: 10),
       child: Row(
         children: [
-          Flexible(child: Text(text, style: context.tt.titleLarge, maxLines: 1, overflow: TextOverflow.ellipsis)),
-          if (count != null) ...[
-            const SizedBox(width: 8),
-            Container(
-              constraints: const BoxConstraints(minWidth: 26),
-              padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
-              decoration: BoxDecoration(color: hc.ink, borderRadius: BorderRadius.circular(99)),
-              child: Text('$count', textAlign: TextAlign.center, style: context.tt.labelMedium?.copyWith(color: hc.paper)),
-            ),
-          ],
-          const Spacer(),
+          // Judul + jumlah mengisi semua sisa ruang, jadi tombol aksi selalu
+          // menempel di kanan. (Flexible + Spacer membagi ruang separuh-separuh
+          // sehingga tombol jatuh ke tengah.)
+          Expanded(
+            child: Row(children: [
+              Flexible(child: Text(text, style: context.tt.titleLarge, maxLines: 1, overflow: TextOverflow.ellipsis)),
+              if (count != null) ...[
+                const SizedBox(width: 8),
+                Container(
+                  constraints: const BoxConstraints(minWidth: 26),
+                  padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
+                  decoration: BoxDecoration(color: hc.ink, borderRadius: BorderRadius.circular(99)),
+                  child: Text('$count', textAlign: TextAlign.center, style: context.tt.labelMedium?.copyWith(color: hc.paper)),
+                ),
+              ],
+            ]),
+          ),
           if (action != null && onAction != null)
             Pressable(
               onTap: onAction,
@@ -847,7 +866,7 @@ class AvatarCharacter extends StatelessWidget {
         alignment: const Alignment(0, -0.1),
         child: Transform.translate(
           offset: Offset(0, size * 0.12),
-          child: Mascot(Pose.normal, who: cast, size: mascot, animate: false, props: false, onDark: t.strong.computeLuminance() < 0.4),
+          child: Mascot(Pose.normal, who: cast, size: mascot, animate: false, props: false, interactive: false, onDark: t.strong.computeLuminance() < 0.4),
         ),
       ),
     );
@@ -1112,7 +1131,7 @@ class SheetBody extends StatelessWidget {
 }
 
 class SheetOption<T> {
-  const SheetOption(this.value, this.label, this.icon, {this.subtitle, this.tone = Tone.neutral, this.danger = false});
+  const SheetOption(this.value, this.label, this.icon, {this.subtitle, this.tone = Tone.neutral, this.danger = false, this.leading});
 
   final T value;
   final String label;
@@ -1120,6 +1139,9 @@ class SheetOption<T> {
   final String? subtitle;
   final Tone tone;
   final bool danger;
+
+  /// Pengganti ubin ikon, mis. avatar tim.
+  final Widget? leading;
 }
 
 /// Daftar pilihan aksi. Mengembalikan nilai pilihan, atau null jika ditutup.
@@ -1138,7 +1160,7 @@ Future<T?> showOptionsSheet<T>(BuildContext context, {required String title, Str
               radius: 20,
               onTap: () => Navigator.pop(sheetContext, o.value),
               child: Row(children: [
-                IconTile(o.icon, tone: o.danger ? Tone.coral : o.tone, size: 40),
+                o.leading ?? IconTile(o.icon, tone: o.danger ? Tone.coral : o.tone, size: 40),
                 const SizedBox(width: 14),
                 Expanded(
                   child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [

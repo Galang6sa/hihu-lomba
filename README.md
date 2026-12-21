@@ -58,7 +58,7 @@ Workflow **Terapkan update.md** menggambar ulang ikon dan pratinjaunya, lalu men
 | Folder / file | Isi |
 | --- | --- |
 | `.github/workflows/` | `android.yml` (build + rilis APK), `update.yml` (terapkan update.md), `database.yml` (tes DB), `deploy-supabase.yml` (deploy manual), `jaga-backend.yml` (pembersih berkas + penjaga backend) |
-| `tool/android/` | Kode Kotlin (MainActivity, widget "Tugasku") dan resource widget, dipasang oleh `patch_android.py` |
+| `tool/android/` | Kode Kotlin (MainActivity, widget "Tugasku", pemilih foto) dan resource widget, dipasang oleh `patch_android.py` |
 | `tool/patch_android.py` | Menyesuaikan `android/` hasil `flutter create` (izin, terima share dari WA, link undangan, pengingat, nama app, minSdk) |
 | `docs/gabung/` | Halaman link undangan (GitHub Pages) yang membuka app |
 | `docs/privasi/` | Halaman kebijakan privasi (GitHub Pages), ditautkan dari login dan Profil |
@@ -141,12 +141,16 @@ commit folder `android/` sendiri, workflow tetap memakainya dan hanya menjalanka
   logo institusi di sampul, kop surat, kolom tanda tangan yang bisa diatur (susunan kampus/sekolah, bawaan tim). **Portofolio prestasi** dari Profil
 - **Dana/RAB** per lomba (tersimpan langsung, dipakai proposal)
 - **Tambah ke kalender HP**: pilih tahap/tugas atau semuanya sekaligus (izin kalender diminta saat dipakai)
-- **Recap paspor**: per lomba dan per tahun, gaya paspor + scrapbook (cap bertanggal per tahap, foto dokumentasi, keputusan,
-  turus kontribusi), dibagikan sebagai gambar story 9:16 atau kotak 1:1
+- **Recap**: per lomba dan per tahun, slide penuh layar seperti story dengan gaya polos (angka besar, satu kalimat dari data,
+  foto dokumentasi); poster dibagikan sebagai story 9:16 atau kotak 1:1
 - Beranda selalu terisi: lomba berjalan, tugas tanpa PJ, aktivitas terbaru; **pencarian** offline; **daftar keputusan** per lomba dan per tim
 - **@mention** di catatan (notifikasi ke yang disebut), notifikasi keputusan baru; **kartu profil anggota**; **logo tim dan lomba**
 - **Bagikan ringkasan lomba ke WA**, **duplikat lomba** lama, **perkenalan trio** saat pertama dibuka
-- **Widget layar utama** "Tugasku" (3 tugas terdekat), **panduan penghemat baterai**, **hapus akun** dari dalam app
+- **Widget layar utama** "Tugasku" (2x2: tahap terdekat, tugas lewat tenggat, tugas terdekat sebanyak yang muat; ketuk untuk membuka lombanya),
+  **panduan penghemat baterai**, **hapus akun** dari dalam app
+- **Aktivitas**: lonceng di Hari ini (ditugaskan, disebut, review, catatan, tugas selesai, berkas), jalan offline
+- **Cek notifikasi** di Profil: izin, penghemat baterai, status push, kirim notifikasi tes dan push tes ke HP sendiri
+- **Unggah foto** dari Galeri (Photo Picker Android) atau Google Photos / app lain
 - Pembersih berkas Storage dan penjaga backend tetap aktif (workflow **Jaga backend**, lihat setup)
 
 - **Tahap aktif otomatis** dari tanggal hari ini (bisa dipilih manual), tujuan + kriteria + berkas wajib per tahap,

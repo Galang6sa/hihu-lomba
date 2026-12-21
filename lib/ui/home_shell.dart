@@ -15,6 +15,7 @@ import 'card_screen.dart';
 import 'cards_screen.dart';
 import 'flows.dart';
 import 'kit.dart';
+import 'reminder_prompt.dart';
 import 'parts.dart';
 import 'share_intake.dart';
 import 'teams_screen.dart';
@@ -55,10 +56,17 @@ class _HomeShellState extends State<HomeShell> {
     WidgetsBinding.instance.addPostFrameCallback((_) {
       _handleOpenCard();
       _handleJoinCode();
-      Future<void>.delayed(const Duration(milliseconds: 1200), () {
-        if (mounted && ModalRoute.of(context)?.isCurrent == true) showGestureTutorialOnce(context);
-      });
+      unawaited(_firstPrompts());
     });
+  }
+
+  /// Setelah masuk: izin notifikasi (dengan penjelasan, sekali saja), baru
+  /// push disambungkan, lalu tips gestur. Berurutan supaya dialog tidak bertumpuk.
+  Future<void> _firstPrompts() async {
+    await Future<void>.delayed(const Duration(milliseconds: 900));
+    if (mounted && ModalRoute.of(context)?.isCurrent == true) await askReminderPermissionOnce(context);
+    await startPush();
+    if (mounted && ModalRoute.of(context)?.isCurrent == true) await showGestureTutorialOnce(context);
   }
 
   @override
@@ -79,7 +87,7 @@ class _HomeShellState extends State<HomeShell> {
         ? (job.taskId == null ? 'Terunggah: ${job.title}' : 'Terunggah: ${job.title}. Persyaratan ditandai selesai.')
         : 'Gagal mengunggah ${job.title}. Buka Berkas lomba untuk mencoba lagi.');
     unawaited(uploadQueue.start());
-    await startPush();
+    // Push disambungkan di _firstPrompts, setelah izin notifikasi ditanyakan.
   }
 
   /// Notifikasi diketuk: buka lomba di tab yang tepat, dan tugas yang
@@ -174,22 +182,13 @@ class _HomeShellState extends State<HomeShell> {
                       mainAxisAlignment: MainAxisAlignment.center,
                       crossAxisAlignment: CrossAxisAlignment.end,
                       children: [
-                        // Tab bar memanjang ke atas menjadi panel aksi (pola dari contohmu).
-                        AnimatedSwitcher(
-                          duration: const Duration(milliseconds: 260),
-                          switchInCurve: Curves.easeOutCubic,
-                          switchOutCurve: Curves.easeInCubic,
-                          transitionBuilder: (child, anim) => FadeTransition(
-                            opacity: anim,
-                            child: SizeTransition(sizeFactor: anim, axisAlignment: 1, child: child),
-                          ),
-                          child: _menuOpen
-                              ? ActionPanel(key: const ValueKey('panel'), width: panelWidth, onPick: _pick)
-                              : _FloatingNav(
-                                  key: const ValueKey('nav'),
-                                  current: _tab,
-                                  onSelect: (t) => setState(() => _tab = t),
-                                ),
+                        // Satu wadah gelap: tab bar yang sama tumbuh ke atas menjadi
+                        // panel aksi, jadi mata mengikuti satu benda (opsi A).
+                        _MorphBar(
+                          open: _menuOpen,
+                          panelWidth: panelWidth,
+                          onPick: _pick,
+                          nav: _FloatingNav(current: _tab, onSelect: (t) => setState(() => _tab = t)),
                         ),
                         const SizedBox(width: 10),
                         // Satu-satunya elemen lime di bar: aksi utama mudah ditemukan (Von Restorff).
@@ -230,8 +229,77 @@ class _HomeShellState extends State<HomeShell> {
   }
 }
 
+/// Wadah gelap tab bar. Saat tombol + ditekan, wadah yang sama melebar dan
+/// meninggi; ubin aksi muncul berurutan di atas baris tab. Saat ditutup, ubin
+/// memudar dulu, lalu wadah menyusut kembali.
+class _MorphBar extends StatefulWidget {
+  const _MorphBar({required this.open, required this.panelWidth, required this.onPick, required this.nav});
+
+  final bool open;
+  final double panelWidth;
+  final ValueChanged<String> onPick;
+  final Widget nav;
+
+  @override
+  State<_MorphBar> createState() => _MorphBarState();
+}
+
+class _MorphBarState extends State<_MorphBar> {
+  static const _grow = Duration(milliseconds: 320);
+  static const _fadeOut = Duration(milliseconds: 140);
+
+  late bool _panel = widget.open;
+  Timer? _hide;
+
+  @override
+  void didUpdateWidget(_MorphBar old) {
+    super.didUpdateWidget(old);
+    if (widget.open == old.open) return;
+    _hide?.cancel();
+    if (widget.open) {
+      setState(() => _panel = true);
+    } else {
+      // Ubin memudar dulu, baru wadahnya menyusut.
+      _hide = Timer(_fadeOut, () {
+        if (mounted) setState(() => _panel = false);
+      });
+    }
+  }
+
+  @override
+  void dispose() {
+    _hide?.cancel();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final hc = context.hc;
+    final reduce = MediaQuery.disableAnimationsOf(context);
+    return AnimatedContainer(
+      duration: reduce ? Duration.zero : const Duration(milliseconds: 260),
+      curve: Curves.easeOutCubic,
+      padding: const EdgeInsets.all(6),
+      decoration: BoxDecoration(color: hc.anchor, borderRadius: BorderRadius.circular(_panel ? 30 : 99)),
+      child: AnimatedSize(
+        duration: reduce ? Duration.zero : _grow,
+        curve: Curves.easeOutCubic,
+        alignment: Alignment.bottomCenter,
+        child: Column(mainAxisSize: MainAxisSize.min, children: [
+          if (_panel)
+            SizedBox(
+              width: widget.panelWidth - 12,
+              child: ActionPanel(visible: widget.open, onPick: widget.onPick),
+            ),
+          widget.nav,
+        ]),
+      ),
+    );
+  }
+}
+
 class _FloatingNav extends StatelessWidget {
-  const _FloatingNav({super.key, required this.current, required this.onSelect});
+  const _FloatingNav({required this.current, required this.onSelect});
 
   final _Tab current;
   final ValueChanged<_Tab> onSelect;
@@ -244,27 +312,22 @@ class _FloatingNav extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final hc = context.hc;
     // Layar sempit atau huruf diperbesar: label disembunyikan supaya bar tidak meluber.
     final compact = MediaQuery.sizeOf(context).width < 370 || MediaQuery.textScalerOf(context).scale(14) > 16;
-    return Container(
-      padding: const EdgeInsets.all(6),
-      decoration: BoxDecoration(color: hc.anchor, borderRadius: BorderRadius.circular(99)),
-      child: Row(
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          for (final item in _items) ...[
-            if (item.$1 != _Tab.today) const SizedBox(width: 4),
-            _NavItem(
-              label: item.$2,
-              icon: item.$3,
-              selected: item.$1 == current,
-              showLabel: !compact,
-              onTap: () => onSelect(item.$1),
-            ),
-          ],
+    return Row(
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        for (final item in _items) ...[
+          if (item.$1 != _Tab.today) const SizedBox(width: 4),
+          _NavItem(
+            label: item.$2,
+            icon: item.$3,
+            selected: item.$1 == current,
+            showLabel: !compact,
+            onTap: () => onSelect(item.$1),
+          ),
         ],
-      ),
+      ],
     );
   }
 }

@@ -23,6 +23,10 @@ bool _started = false;
 StreamSubscription<String>? _tokenSub;
 String? _token;
 
+/// Untuk layar Cek notifikasi: token sudah tersimpan di server, dan error terakhir.
+bool pushTokenSaved = false;
+String? lastPushError;
+
 bool get pushAvailable => AppConfig.pushConfigured;
 
 /// Push sudah tersambung di HP ini (izin diberikan dan token tersimpan).
@@ -42,7 +46,8 @@ Future<void> startPush() async {
       );
     }
     final messaging = FirebaseMessaging.instance;
-    await messaging.requestPermission();
+    // Izin notifikasi diminta sekali lewat dialog penjelasan (reminder_prompt.dart),
+    // bukan di sini, supaya dialog sistem tidak muncul tanpa alasan saat app dibuka.
     _started = true;
 
     final token = await messaging.getToken();
@@ -64,6 +69,7 @@ Future<void> startPush() async {
     final initial = await messaging.getInitialMessage();
     if (initial != null) _open(initial);
   } catch (e) {
+    lastPushError = '$e';
     debugPrint('Push tidak aktif: $e');
   }
 }
@@ -89,7 +95,9 @@ Future<void> _saveToken(String token) async {
   if (userId == null) return;
   try {
     await supabase.rpc('register_device_token', params: {'p_token': token, 'p_platform': 'android'});
+    pushTokenSaved = true;
   } catch (e) {
+    lastPushError = '$e';
     debugPrint('Token push belum tersimpan (dicoba lagi saat app dibuka): $e');
   }
 }
@@ -108,6 +116,31 @@ Future<void> stopPush() async {
   _tokenSub = null;
   _token = null;
   _started = false;
+  pushTokenSaved = false;
+}
+
+/// Meminta server mengirim push ke HP ini sendiri. Mengembalikan pesan untuk pengguna.
+Future<String> sendTestPush() async {
+  if (!pushAvailable) return 'Push belum diatur di build ini.';
+  if (!_started) await startPush();
+  if (!_started) return 'Push belum tersambung di HP ini. Coba lagi saat online.';
+  final token = _token;
+  if (!pushTokenSaved && token != null) await _saveToken(token);
+  try {
+    final res = await supabase.functions.invoke('kirim-notifikasi', body: {
+      'events': [
+        {'type': 'tes'},
+      ],
+    });
+    final data = res.data;
+    final sent = data is Map ? data['sent'] : null;
+    if (sent is num && sent > 0) return 'Push tes dikirim. Notifikasinya muncul dalam beberapa detik.';
+    final reason = data is Map ? data['reason'] : null;
+    return reason is String ? 'Push tidak terkirim: $reason.' : 'Push tidak terkirim. Coba lagi sebentar lagi.';
+  } catch (e) {
+    lastPushError = '$e';
+    return 'Server belum bisa dihubungi. Pastikan sedang online, lalu coba lagi.';
+  }
 }
 
 /// Meminta server mengirim push untuk kejadian yang baru terkirim.

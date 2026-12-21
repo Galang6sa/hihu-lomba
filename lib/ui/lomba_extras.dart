@@ -56,6 +56,36 @@ class LogoBadge extends StatelessWidget {
   }
 }
 
+/// Avatar tim: logo jika ada, kalau belum ada inisial berwarna dari nama tim.
+/// Dipakai di semua tempat tim tampil, supaya tim selalu dikenali dari gambarnya.
+class TeamAvatar extends StatelessWidget {
+  const TeamAvatar({super.key, required this.name, this.logo, this.size = 40, this.radius});
+
+  final String? name;
+  final String? logo;
+  final double size;
+  final double? radius;
+
+  @override
+  Widget build(BuildContext context) {
+    final r = radius ?? size * 0.3;
+    final t = context.hc.tone(toneFor(name));
+    final clean = (name ?? '').trim();
+    final initial = clean.isEmpty ? '?' : clean.characters.first.toUpperCase();
+    final fallback = Container(
+      width: size,
+      height: size,
+      alignment: Alignment.center,
+      decoration: BoxDecoration(color: t.soft, borderRadius: BorderRadius.circular(r)),
+      child: Text(
+        initial,
+        style: context.tt.labelLarge?.copyWith(fontSize: size * 0.44, fontWeight: FontWeight.w800, color: t.ink, height: 1),
+      ),
+    );
+    return LogoBadge(data: logo, size: size, radius: r, fallback: fallback);
+  }
+}
+
 /// Memilih gambar lalu mengecilkannya menjadi logo. null = batal atau gagal.
 Future<String?> pickLogo(BuildContext context) async {
   final fs.XFile? file;
@@ -475,7 +505,10 @@ Future<String?> duplicateLombaFlow(BuildContext context, {required String cardId
     title: 'Salin "$title" ke tim',
     message: 'Tahapan, tugas, kategori, folder, dan tabel objektif ikut tersalin. Tanggal, penugasan, catatan, dan berkas tidak.',
     options: [
-      for (final t in teams) SheetOption(t['id'] as String, t['name'] as String? ?? 'Tim', Icons.groups_rounded, tone: toneFor(t['name'] as String?)),
+      for (final t in teams)
+        SheetOption(t['id'] as String, t['name'] as String? ?? 'Tim', Icons.groups_rounded,
+            tone: toneFor(t['name'] as String?),
+            leading: TeamAvatar(name: t['name'] as String?, logo: t['logo_data'] as String?)),
     ],
   );
   if (teamId == null || !context.mounted) return null;

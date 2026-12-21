@@ -7,6 +7,9 @@ import 'package:supabase_flutter/supabase_flutter.dart';
 /// berbahasa Indonesia; pesan bawaan Postgres, Storage, atau jaringan yang
 /// berbahasa Inggris dan teknis diterjemahkan ke kalimat biasa.
 String friendlyError(Object error) {
+  // Kesalahan program (salah tipe, salah indeks, dll.) bukan salah pengguna;
+  // pesannya teknis dan berbahasa Inggris, jadi tidak ditampilkan mentah.
+  if (isProgramError(error)) return programErrorMessage;
   if (error is PostgrestException) return _postgres(error);
   if (error is AuthException) {
     final m = error.message.toLowerCase();
@@ -34,7 +37,7 @@ String friendlyError(Object error) {
   }
   final clean = text.replaceFirst('Exception: ', '').replaceFirst('Bad state: ', '').trim();
   // Pesan teknis (nama kelas, kode, jejak) tidak ditampilkan mentah.
-  if (RegExp(r'[A-Z][a-zA-Z]+(Exception|Error)\b|\bcode\b|\bnull\b|at line|\{|=>').hasMatch(clean)) {
+  if (RegExp(r'[A-Z][a-zA-Z]+(Exception|Error)\b|\bcode\b|\bnull\b|at line|\{|=>|is not a subtype|type \x27').hasMatch(clean)) {
     return 'Terjadi kesalahan. Coba lagi, dan kalau terus terjadi laporkan lewat Profil & pengaturan.';
   }
   return clean;
@@ -53,3 +56,18 @@ String _postgres(PostgrestException e) {
   // Pesan dari fungsi database kita sudah berbahasa Indonesia.
   return m;
 }
+
+/// Pesan untuk kesalahan program. Detail teknisnya ikut di Laporkan masalah.
+const programErrorMessage =
+    'Ada bagian app yang salah membaca data. Laporkan lewat Profil & pengaturan > Laporkan masalah supaya cepat diperbaiki.';
+
+/// Kesalahan dari kode app sendiri, bukan dari jaringan, server, atau isian
+/// pengguna. StateError dan ArgumentError sengaja tidak masuk karena app memakai
+/// keduanya untuk pesan berbahasa Indonesia (kecuali RangeError).
+bool isProgramError(Object error) =>
+    error is TypeError ||
+    error is NoSuchMethodError ||
+    error is RangeError ||
+    error is ConcurrentModificationError ||
+    error is UnimplementedError ||
+    error is AssertionError;

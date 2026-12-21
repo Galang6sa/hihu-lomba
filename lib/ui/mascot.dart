@@ -274,6 +274,7 @@ class Mascot extends StatefulWidget {
     this.props = true,
     this.phase = 0,
     this.semanticLabel,
+    this.interactive = true,
   });
 
   final Pose pose;
@@ -293,6 +294,10 @@ class Mascot extends StatefulWidget {
   /// Awal gerak mengambang (0..1), supaya beberapa maskot tidak bergerak serempak.
   final double phase;
   final String? semanticLabel;
+
+  /// false = maskot tidak menangkap ketukan (dipakai di dalam tombol, avatar,
+  /// dan kartu yang bisa diketuk, supaya ketukan sampai ke tombolnya).
+  final bool interactive;
 
   @override
   State<Mascot> createState() => _MascotState();
@@ -369,8 +374,9 @@ class _MascotState extends State<Mascot> with TickerProviderStateMixin {
       image: true,
       label: widget.semanticLabel ?? '${widget.who.label}, maskot Hihu Lomba',
       child: GestureDetector(
-        onTap: _onTap,
-        behavior: HitTestBehavior.opaque,
+        // Tanpa onTap, maskot tidak ikut berebut ketukan dengan tombol di luarnya.
+        onTap: widget.interactive && _alive ? _onTap : null,
+        behavior: widget.interactive && _alive ? HitTestBehavior.opaque : HitTestBehavior.deferToChild,
         child: RepaintBoundary(
           child: AnimatedBuilder(
             animation: Listenable.merge([_idle, _blink, _hop]),

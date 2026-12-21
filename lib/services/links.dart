@@ -48,6 +48,7 @@ StreamSubscription<Uri>? _links;
 
 /// Mendengarkan link `hihulomba://gabung?k=...` (termasuk link yang membuka
 /// app). Kodenya diteruskan ke [pendingJoinCode] untuk dikonfirmasi pengguna.
+/// Link `hihulomba://lomba?id=...` dari widget membuka lomba itu.
 void startLinkListener() {
   if (_links != null) return;
   try {
@@ -56,6 +57,12 @@ void startLinkListener() {
         final code = uri.queryParameters['k'];
         if (uri.scheme == 'hihulomba' && uri.host == 'gabung' && code != null && code.trim().isNotEmpty) {
           pendingJoinCode.value = code.trim();
+        }
+        // Dari widget layar utama: hihulomba://lomba?id=CARD&tugas=TASK (hanya dari app sendiri).
+        final cardId = uri.queryParameters['id'];
+        if (uri.scheme == 'hihulomba' && uri.host == 'lomba' && cardId != null && cardId.isNotEmpty) {
+          final task = uri.queryParameters['tugas'];
+          pendingOpenCard.value = OpenTarget(cardId, taskId: task == null || task.isEmpty ? null : task).encode();
         }
       },
       onError: (Object e) => debugPrint('Link undangan gagal dibaca: $e'),

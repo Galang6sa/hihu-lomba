@@ -1,10 +1,13 @@
 package com.hihu.hihu_lomba
 
 import android.app.Activity
+import android.content.Context
 import android.content.Intent
 import android.content.pm.PackageManager
+import android.os.Build
 import android.os.Handler
 import android.os.Looper
+import android.os.PowerManager
 import android.provider.MediaStore
 import androidx.core.content.FileProvider
 import java.io.File
@@ -18,10 +21,14 @@ import io.flutter.plugin.common.MethodChannel
 // Channel "hihu/kalender" menulis jadwal ke kalender HP (KalenderHp.kt).
 // Channel "hihu/kamera" memotret lewat app kamera bawaan (tanpa izin kamera).
 // Channel "hihu/pdf" merender halaman PDF untuk pratinjau (Berkas.kt).
+// Channel "hihu/foto" memilih foto dari galeri atau app lain (Foto.kt).
+// Channel "hihu/sistem" membaca setelan HP untuk layar Cek notifikasi.
 class MainActivity : FlutterActivity() {
     private var pendingCalendarPermission: MethodChannel.Result? = null
     private var pendingPhoto: MethodChannel.Result? = null
     private var photoFile: File? = null
+    private var pendingPick: MethodChannel.Result? = null
+    private var pickMax = 20
     private val main = Handler(Looper.getMainLooper())
 
     override fun configureFlutterEngine(flutterEngine: FlutterEngine) {
@@ -76,6 +83,38 @@ class MainActivity : FlutterActivity() {
                     photoFile = null
                     result.error("kamera", "Tidak ada app kamera yang bisa dipakai", null)
                 }
+            }
+        }
+        MethodChannel(messenger, "hihu/foto").setMethodCallHandler { call, result ->
+            val max = call.argument<Number>("maks")?.toInt() ?: 20
+            val intent = when (call.method) {
+                "galeri" -> Foto.galeriIntent(max)
+                "appLain" -> Foto.appLainIntent(max)
+                else -> null
+            }
+            if (intent == null) {
+                result.notImplemented()
+            } else if (pendingPick != null) {
+                result.error("foto", "Pemilih foto sedang terbuka", null)
+            } else {
+                try {
+                    pendingPick = result
+                    pickMax = max
+                    @Suppress("DEPRECATION")
+                    startActivityForResult(intent, PHOTO_REQUEST)
+                } catch (e: Exception) {
+                    pendingPick = null
+                    result.error("foto", "Tidak ada app untuk memilih foto", null)
+                }
+            }
+        }
+        MethodChannel(messenger, "hihu/sistem").setMethodCallHandler { call, result ->
+            if (call.method == "baterai") {
+                // true = app ini dikecualikan dari penghemat baterai (pengingat tidak ditunda).
+                val power = getSystemService(Context.POWER_SERVICE) as PowerManager
+                result.success(if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M) power.isIgnoringBatteryOptimizations(packageName) else true)
+            } else {
+                result.notImplemented()
             }
         }
         MethodChannel(messenger, "hihu/pdf").setMethodCallHandler { call, result ->
@@ -135,9 +174,28 @@ class MainActivity : FlutterActivity() {
         }.start()
     }
 
-    @Deprecated("Dipakai untuk hasil kamera")
+    @Deprecated("Dipakai untuk hasil kamera dan pemilih foto")
     override fun onActivityResult(requestCode: Int, resultCode: Int, data: Intent?) {
         super.onActivityResult(requestCode, resultCode, data)
+        if (requestCode == PHOTO_REQUEST) {
+            val picked = pendingPick ?: return
+            pendingPick = null
+            if (resultCode != Activity.RESULT_OK) {
+                picked.success(emptyList<Map<String, String>>())
+                return
+            }
+            val uris = Foto.uris(data)
+            val max = pickMax
+            Thread {
+                try {
+                    val files = Foto.copy(applicationContext, uris, max)
+                    main.post { picked.success(files) }
+                } catch (e: Exception) {
+                    main.post { picked.error("foto", "Foto tidak bisa dibaca", null) }
+                }
+            }.start()
+            return
+        }
         if (requestCode != CAMERA_REQUEST) return
         val result = pendingPhoto
         val file = photoFile
@@ -164,5 +222,6 @@ class MainActivity : FlutterActivity() {
     companion object {
         private const val CALENDAR_REQUEST = 4711
         private const val CAMERA_REQUEST = 4712
+        private const val PHOTO_REQUEST = 4713
     }
 }

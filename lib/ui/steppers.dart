@@ -515,7 +515,7 @@ class _NewLombaStepperState extends State<NewLombaStepper> {
             for (final t in widget.teams)
               ChoicePill(
                 label: t['name'] as String? ?? 'Tim',
-                icon: Icons.groups_rounded,
+                leading: TeamAvatar(name: t['name'] as String?, logo: t['logo_data'] as String?, size: 22, radius: 11),
                 selected: _teamId == t['id'],
                 onTap: () => setState(() => _teamId = t['id'] as String),
               ),
@@ -804,7 +804,10 @@ class _NewLombaStepperState extends State<NewLombaStepper> {
           const SizedBox(height: 6),
           Wrap(spacing: 6, runSpacing: 6, children: [
             Tag(cardKindLabels[_kind] ?? 'Lomba', tone: kindVisual(_kind).tone, icon: kindVisual(_kind).icon),
-            if (team.isNotEmpty) Tag(team.first['name'] as String? ?? '', icon: Icons.groups_rounded),
+            if (team.isNotEmpty)
+              Tag(team.first['name'] as String? ?? '',
+                  leading: TeamAvatar(
+                      name: team.first['name'] as String?, logo: team.first['logo_data'] as String?, size: 18, radius: 9)),
           ]),
           const SizedBox(height: 16),
           line(Icons.flag_rounded, '${_stages.length} tahap, $dated sudah bertanggal'),

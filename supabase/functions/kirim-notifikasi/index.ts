@@ -7,6 +7,8 @@
 //   { type: "masukan",    note_id }  -> penanggung jawab tugas dan peminta review
 //   { type: "catatan",    note_id }  -> orang yang disebut (@nama); untuk keputusan:
 //                                       semua anggota aktif tim + tamu/pembimbing lomba
+//   { type: "tes" }                  -> pemanggil sendiri (tombol "Kirim push tes" di
+//                                       layar Cek notifikasi), supaya bisa dicoba dengan satu HP
 //
 // Keamanan: data dibaca lewat klien pengguna (RLS berlaku) dan pemanggil harus
 // orang yang membuat perubahan itu. Token perangkat dibaca dengan service role.
@@ -104,8 +106,12 @@ Deno.serve(async (req) => {
   }
 
   const messages: Message[] = [];
+  let wantsTest = false;
   for (const ev of events) {
-    if ((ev.type === "ditugaskan" || ev.type === "review") && ev.task_id) {
+    if (ev.type === "tes") {
+      wantsTest = true;
+      messages.push({ users: [me.id], title: "Push dari server sampai", body: "Notifikasi tim (ditugaskan, disebut, review) akan muncul seperti ini.", cardId: "", jenis: "tugas" });
+    } else if ((ev.type === "ditugaskan" || ev.type === "review") && ev.task_id) {
       const { data: task } = await asUser
         .from("tasks")
         .select("id, title, card_id, assignee_id, updated_by, review_requested_by, cards(title)")
@@ -185,6 +191,10 @@ Deno.serve(async (req) => {
     }
   }
   if (!messages.length) return json({ sent: 0 });
+  if (wantsTest) {
+    const { count } = await admin.from("device_tokens").select("token", { count: "exact", head: true }).eq("user_id", me.id);
+    if (!count) return json({ sent: 0, reason: "Token HP ini belum tersimpan di server" });
+  }
 
   const accessToken = await googleAccessToken(sa);
   let sent = 0;
@@ -203,7 +213,7 @@ Deno.serve(async (req) => {
             // Satu tag per tugas/catatan: notifikasi yang sama tidak menumpuk.
             android: {
               priority: "high",
-              notification: { channel_id: m.jenis, tag: m.taskId ?? m.noteId ?? m.cardId },
+              notification: { channel_id: m.jenis, tag: m.taskId ?? m.noteId ?? (m.cardId || "tes") },
             },
           },
         }),
@@ -219,5 +229,6 @@ Deno.serve(async (req) => {
       }
     }
   }
+  if (wantsTest && !sent) return json({ sent, reason: "Server Firebase menolak pengiriman. Cek FCM_SERVICE_ACCOUNT" });
   return json({ sent });
 });

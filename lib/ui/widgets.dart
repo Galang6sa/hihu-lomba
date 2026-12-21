@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 
+import '../data/backend.dart' show lastUiError;
 import '../data/errors.dart';
 
 import 'kit.dart';
@@ -27,6 +28,8 @@ class _LiveState<T> extends State<Live<T>> {
       stream: _stream,
       builder: (context, snapshot) {
         if (snapshot.hasError) {
+          // Simpan detailnya supaya ikut terkirim di Laporkan masalah.
+          lastUiError = snapshot.error.toString();
           return Padding(
             padding: const EdgeInsets.symmetric(vertical: 8),
             child: EmptyState(

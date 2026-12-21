@@ -11,6 +11,7 @@ import '../domain/labels.dart';
 import '../domain/text_clean.dart';
 import '../services/camera.dart';
 import '../services/image_tools.dart';
+import '../services/photo_picker.dart';
 import '../services/upload_queue.dart';
 import 'file_preview.dart';
 import 'gallery.dart';
@@ -768,8 +769,10 @@ Future<void> uploadChoiceFlow(
       if (withFolder) const SheetOption('folder', 'Folder baru', Icons.create_new_folder_rounded, tone: Tone.blue),
       const SheetOption('camera', 'Kamera', Icons.photo_camera_rounded,
           subtitle: 'Potret dokumen atau momen, langsung dikecilkan', tone: Tone.coral),
-      const SheetOption('photo', 'Foto dari galeri', Icons.add_photo_alternate_rounded,
-          subtitle: 'Bisa beberapa sekaligus, dikecilkan otomatis', tone: Tone.lime),
+      const SheetOption('photo', 'Galeri', Icons.add_photo_alternate_rounded,
+          subtitle: 'Pilih beberapa foto sekaligus, dikecilkan otomatis', tone: Tone.lime),
+      const SheetOption('photo_app', 'Google Photos atau app lain', Icons.photo_library_rounded,
+          subtitle: 'Untuk foto yang hanya ada di cloud', tone: Tone.lime),
       const SheetOption('upload', 'Unggah file', Icons.upload_file_rounded,
           subtitle: 'PDF, Word, dan lainnya. Maks. 20 MB', tone: Tone.lime),
       const SheetOption('link', 'Tempel link', Icons.link_rounded,
@@ -786,7 +789,9 @@ Future<void> uploadChoiceFlow(
     case 'camera':
       await cameraUploadFlow(context, cardId: cardId, teamId: teamId, folderId: folderId);
     case 'photo':
-      await photoUploadFlow(context, cardId: cardId, teamId: teamId, folderId: folderId);
+      await photoUploadFlow(context, cardId: cardId, teamId: teamId, folderId: folderId, source: PhotoSource.galeri);
+    case 'photo_app':
+      await photoUploadFlow(context, cardId: cardId, teamId: teamId, folderId: folderId, source: PhotoSource.appLain);
     case 'upload':
       await uploadFlow(context, cardId: cardId, teamId: teamId, folderId: folderId);
     case 'link':
@@ -873,13 +878,30 @@ Future<void> _enqueuePhoto(
 }
 
 /// Memilih beberapa foto, mengecilkannya (sisi terpanjang 1600 px), lalu
-/// memasukkannya ke antrean unggah.
-Future<void> photoUploadFlow(BuildContext context, {required String cardId, required String teamId, String? folderId}) async {
-  final List<fs.XFile> picked;
+/// memasukkannya ke antrean unggah. Tanpa [source], pengguna memilih dulu:
+/// galeri HP atau Google Photos/app lain.
+Future<void> photoUploadFlow(
+  BuildContext context, {
+  required String cardId,
+  required String teamId,
+  String? folderId,
+  PhotoSource? source,
+}) async {
+  final from = source ??
+      await showOptionsSheet<PhotoSource>(
+        context,
+        title: 'Ambil foto dari',
+        options: const [
+          SheetOption(PhotoSource.galeri, 'Galeri', Icons.add_photo_alternate_rounded,
+              subtitle: 'Pilih beberapa foto sekaligus', tone: Tone.lime),
+          SheetOption(PhotoSource.appLain, 'Google Photos atau app lain', Icons.photo_library_rounded,
+              subtitle: 'Untuk foto yang hanya ada di cloud', tone: Tone.lime),
+        ],
+      );
+  if (from == null || !context.mounted) return;
+  final List<PickedPhoto> picked;
   try {
-    picked = await fs.openFiles(acceptedTypeGroups: const [
-      fs.XTypeGroup(label: 'Foto', extensions: ['jpg', 'jpeg', 'png', 'webp', 'heic'], mimeTypes: ['image/*']),
-    ]);
+    picked = await pickPhotos(source: from);
   } catch (e) {
     if (context.mounted) showMessage(context, errorMessage(e));
     return;
@@ -889,7 +911,7 @@ Future<void> photoUploadFlow(BuildContext context, {required String cardId, requ
   var failed = 0;
   for (final photo in picked) {
     try {
-      await _enqueuePhoto(await photo.readAsBytes(), photo.name, cardId: cardId, teamId: teamId, folderId: folderId);
+      await _enqueuePhoto(photo.bytes, photo.name, cardId: cardId, teamId: teamId, folderId: folderId);
     } catch (_) {
       failed++;
     }

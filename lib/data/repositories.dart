@@ -67,7 +67,7 @@ String _requireUser() {
 
 class TeamRepository {
   Stream<Rows> watchMyTeams() => _watch('''
-    SELECT t.id, t.name, t.join_code, m.role
+    SELECT t.id, t.name, t.join_code, t.logo_data, m.role
     FROM teams t
     JOIN team_members m ON m.team_id = t.id
     WHERE m.user_id = ? AND m.status = 'aktif'
@@ -165,7 +165,7 @@ class CardRepository {
       _watch(_cardSummarySql('c.team_id = ?2'), [currentUserId, teamId]);
 
   Stream<Map<String, dynamic>?> watchCard(String cardId) => _watch('''
-    SELECT c.*, t.name AS team_name,
+    SELECT c.*, t.name AS team_name, t.logo_data AS team_logo,
            EXISTS (SELECT 1 FROM card_pins p WHERE p.card_id = c.id AND p.user_id = ?) AS pinned
     FROM cards c
     LEFT JOIN teams t ON t.id = c.team_id

@@ -7,8 +7,8 @@ import 'widgets.dart';
 
 const _askedKey = 'izin_notifikasi_ditanya';
 
-/// Meminta izin notifikasi sekali saja, tepat setelah pengguna memasang
-/// deadline pertama (izin diminta saat dibutuhkan, dengan alasan yang jelas).
+/// Meminta izin notifikasi sekali saja, dengan alasan yang jelas: setelah
+/// masuk (home_shell.dart), atau saat memasang deadline kalau sebelumnya terlewat.
 Future<void> askReminderPermissionOnce(BuildContext context) async {
   if ((await accountRepo.getSetting(settingReminders)) == 'mati') return;
   if ((await accountRepo.getSetting(_askedKey)) == '1') return;
@@ -17,10 +17,10 @@ Future<void> askReminderPermissionOnce(BuildContext context) async {
   if (!context.mounted) return;
   final ok = await confirmDialog(
     context,
-    title: 'Ingatkan sebelum deadline?',
-    message: 'Hihu Lomba bisa mengirim pengingat H-1 dan hari-H untuk tugasmu dan tahap lomba. '
-        'Izinkan notifikasi supaya pengingatnya muncul. Bisa diubah kapan saja di Akun.',
-    confirm: 'Izinkan',
+    title: 'Nyalakan notifikasi?',
+    message: 'Supaya kamu tahu saat ditugaskan, disebut di catatan, dan sehari sebelum tenggat. '
+        'Tiap jenis bisa dimatikan sendiri di Profil > Cek notifikasi.',
+    confirm: 'Nyalakan',
     danger: false,
     pose: Pose.halo,
     who: Cast.heksa,

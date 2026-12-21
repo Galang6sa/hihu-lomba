@@ -290,6 +290,27 @@ Hasil audit UX dan revisi pengguna dikerjakan dalam satu `update.md`.
 | Tablet | Isi dibatasi 720 dp di tengah layar | Versi sederhana; tata letak dua panel nanti |
 | Lomba baru | "Buat sekarang, lengkapi nanti" setelah nama | Jalur cepat, tahapan bawaan tanpa tanggal |
 
+## Revisi 2, Update 1 (22 Des 2026)
+
+Perbaikan bug dan revisi tampilan dari pengguna. Penulisan ulang semua teks dan kode penjualan ditunda sampai arah produk (kerja kelompok dan manajemen kelas) diputuskan.
+
+| Hal | Keputusan | Alasan |
+| --- | --- | --- |
+| Prestasi di Profil | Peringkat juara dibaca sebagai angka (`result_rank` INTEGER) lewat `resultText` | Kartu Prestasi error "int is not a subtype of String?" |
+| Error program | Error tipe Dart (TypeError, RangeError, dll.) tidak tampil mentah; diganti pesan umum, detailnya ikut di Laporkan masalah | Pengguna melihat pesan teknis berbahasa Inggris |
+| Maskot di dalam tombol | Maskot tanpa animasi atau `interactive: false` tidak menangkap ketukan | Avatar karakter hanya bisa dipencet di tepinya |
+| Judul bagian | Tombol aksi ("Semua", "Jadwal") selalu menempel di kanan | Flexible + Spacer membuat tombol jatuh di tengah |
+| Avatar tim | Satu komponen `TeamAvatar`: logo, atau inisial berwarna dari nama tim. Dipakai di daftar Tim, Timku di Profil, pemilih tim, dan label tim | Logo tim tidak tampil di beberapa tempat |
+| Izin notifikasi | Ditanyakan sekali setelah masuk, dengan penjelasan, sebelum push disambungkan. Push tidak lagi meminta izin sendiri | Dialog sistem muncul tanpa alasan, atau tidak pernah muncul sampai memasang deadline |
+| Cek notifikasi | Layar di Profil: izin, pengingat, penghemat baterai, status kabar dari tim, kirim notifikasi tes, dan kirim push tes ke HP sendiri (event `tes` di `kirim-notifikasi`) | Pengguna dengan satu HP bisa memastikan push jalan |
+| Tombol + | Wadah tab bar yang sama tumbuh menjadi panel aksi; ubin muncul berurutan, memudar dulu saat ditutup (opsi A) | Dua benda yang bergantian terasa aneh |
+| Aktivitas | Lonceng menggantikan ikon jadwal di Hari ini, dengan angka kabar baru. Layar Aktivitas: ditugaskan, disebut, review, catatan, tugas selesai, dan berkas dari orang lain selama 14 hari, dari data tersinkron. Jadwal dibuka dari judul "Tahap sekarang" | Permintaan pengguna; jalan offline tanpa server baru |
+| Widget | Ukuran awal 2x2. Tahap terdekat (H-n), jumlah tugas lewat tenggat, lalu tugas terdekat (yang lewat berwarna coral). Jumlah baris tugas mengikuti tinggi widget supaya tidak ada baris terpotong. Ketuk baris membuka lombanya lewat `hihulomba://lomba`. Label hari dihitung widget sendiri | Widget lama kurang informatif |
+| Unggah foto | Dua pilihan: Galeri (Photo Picker Android 13+, tanpa izin) dan Google Photos atau app lain (pemilih app). Kode native di `Foto.kt` | Dulu membuka app Files |
+| Recap | Gaya sederhana untuk dibagikan: latar warna polos, satu gagasan per slide (angka besar + satu kalimat dari data: hari tersibuk, keputusan beserta penulisnya, tahap tempat berhenti, tahap berikutnya), foto dokumentasi di sampul, slide jejak, dan poster. Gerak hanya memudar sambil naik sedikit dan angka menghitung; tanpa gumpalan latar, huruf jatuh, kartu berputar, efek ketik, atau konfeti. Poster story 9:16 atau kotak 1:1 | Versi paspor dan versi animasi lama sama-sama terasa generik dan ramai |
+| Teks Hari ini | Kartu atas tanpa sapaan: jumlah tugas dan yang lewat tenggat dulu, tahap terdekat di baris kedua | Kalimat lama panjang dan terpotong |
+| Pemeriksaan | `flutter analyze` dan `flutter test` dijalankan di workspace, dan layar yang berubah dirender sebelum/sesudah untuk ditinjau sebelum update dikirim | CI sempat gagal tiga kali berturut-turut; tampilan perlu dilihat sebelum diterapkan |
+
 ## Risiko utama
 
 Risiko terbesar bukan teknis: tim kembali ke grup WA karena mengisi aplikasi terasa lebih lambat.

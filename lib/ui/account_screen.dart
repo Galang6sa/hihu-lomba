@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:io';
 
 import 'package:flutter/material.dart';
@@ -15,7 +16,9 @@ import '../update/update_check.dart';
 import 'battery_guide.dart';
 import 'export_pdf.dart';
 import 'kit.dart';
+import 'lomba_extras.dart';
 import 'lomba_files.dart';
+import 'notif_check.dart';
 import 'mascot.dart';
 import 'personalize.dart';
 import 'recap.dart';
@@ -23,6 +26,7 @@ import 'sync_sheet.dart';
 import 'teams_screen.dart';
 import 'theme.dart';
 import 'tutorial.dart';
+import 'visuals.dart';
 import 'widgets.dart';
 
 /// Kunci pengaturan tampilan: 'sistem' (bawaan), 'terang', atau 'gelap'.
@@ -299,6 +303,8 @@ class _AccountScreenState extends State<AccountScreen> with WidgetsBindingObserv
                         _Row(
                           icon: Icons.groups_rounded,
                           tone: toneFor(teams[i]['name'] as String?),
+                          leading: TeamAvatar(
+                              name: teams[i]['name'] as String?, logo: teams[i]['logo_data'] as String?, size: 40, radius: 12),
                           title: teams[i]['name'] as String? ?? 'Tim',
                           subtitle: teams[i]['role'] == 'ketua' ? 'Ketua' : 'Anggota',
                           divider: i > 0,
@@ -348,9 +354,9 @@ class _AccountScreenState extends State<AccountScreen> with WidgetsBindingObserv
                       itemBuilder: (context, i) {
                         final w = wins[i];
                         final juara = w['result'] == 'juara';
-                        final rank = w['result_rank'] as String?;
                         return Stamp(
-                          label: juara ? (rank == null || rank.isEmpty ? 'Juara' : rank) : 'Finalis',
+                          // Peringkat disimpan sebagai angka (INTEGER), jadi jangan dibaca sebagai teks.
+                          label: juara ? resultText('juara', w['result_rank']) : 'Finalis',
                           caption: w['title'] as String? ?? '',
                           icon: juara ? Icons.emoji_events_rounded : Icons.military_tech_rounded,
                           tone: juara ? Tone.lime : Tone.lavender,
@@ -507,13 +513,20 @@ class _AccountScreenState extends State<AccountScreen> with WidgetsBindingObserv
               ),
             ),
             const SizedBox(height: 8),
-            Text(
-              pushAvailable
-                  ? (pushActive
-                      ? 'Notifikasi dari tim aktif: kamu diberi tahu saat ditugaskan, diminta review, atau dapat masukan.'
-                      : 'Notifikasi dari tim belum tersambung. Izinkan notifikasi lalu buka ulang app saat online.')
-                  : 'Notifikasi dari tim (saat ditugaskan atau dapat masukan) belum aktif di build ini.',
-              style: context.tt.bodySmall?.copyWith(color: hc.ink3),
+            FlatCard(
+              padding: EdgeInsets.zero,
+              child: _Row(
+                icon: Icons.fact_check_rounded,
+                tone: pushAvailable && !pushActive ? Tone.coral : Tone.blue,
+                title: 'Cek notifikasi',
+                subtitle: pushAvailable
+                    ? (pushActive ? 'Izin, baterai, dan kirim tes. Kabar dari tim tersambung' : 'Kabar dari tim belum tersambung. Cek di sini')
+                    : 'Izin, baterai, dan kirim notifikasi tes',
+                onTap: () async {
+                  await Navigator.push(context, MaterialPageRoute<void>(builder: (_) => const NotifCheckScreen()));
+                  unawaited(_refreshPermission());
+                },
+              ),
             ),
 
             // Data
@@ -623,8 +636,11 @@ class _Row extends StatelessWidget {
     this.below,
     this.onTap,
     this.divider = false,
+    this.leading,
   });
 
+  /// Pengganti ubin ikon, mis. avatar tim.
+  final Widget? leading;
   final IconData icon;
   final Tone tone;
   final String title;
@@ -640,7 +656,7 @@ class _Row extends StatelessWidget {
     final content = Padding(
       padding: const EdgeInsets.fromLTRB(14, 12, 12, 12),
       child: Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
-        IconTile(icon, tone: tone, size: 40),
+        leading ?? IconTile(icon, tone: tone, size: 40),
         const SizedBox(width: 12),
         Expanded(
           child: Padding(

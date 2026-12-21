@@ -438,6 +438,50 @@ class ActivityRepository {
     ''', [since, limit]);
   }
 
+  /// Riwayat untuk layar Aktivitas (lonceng di Hari ini): apa yang dilakukan
+  /// orang lain dan menyangkut aku, dari data yang sudah tersinkron (jalan offline).
+  /// Jenis: ditugaskan, disebut, review, catatan, selesai, berkas.
+  Stream<Rows> watchFeed({int days = 14, int limit = 80}) {
+    final since = DateTime.now().toUtc().subtract(Duration(days: days)).toIso8601String();
+    return _watch('''
+      SELECT * FROM (
+        SELECT 'ditugaskan' AS type, t.id, t.card_id, c.title AS card_title, NULL AS sub, t.title AS text,
+               p.display_name AS who, COALESCE(t.updated_by, t.created_by) AS who_id, t.updated_at AS at
+        FROM tasks t JOIN cards c ON c.id = t.card_id
+        LEFT JOIN profiles p ON p.id = COALESCE(t.updated_by, t.created_by)
+        WHERE t.assignee_id = ?2 AND COALESCE(t.updated_by, t.created_by) != ?2
+          AND t.done_at IS NULL AND t.deleted_at IS NULL AND c.deleted_at IS NULL
+          AND julianday(t.updated_at) >= julianday(?1)
+        UNION ALL
+        SELECT CASE WHEN n.mentions LIKE '%' || ?2 || '%' THEN 'disebut' ELSE 'catatan' END,
+               n.id, n.card_id, c.title, n.kind, substr(n.body, 1, 160), p.display_name, n.author_id, n.created_at
+        FROM notes n JOIN cards c ON c.id = n.card_id LEFT JOIN profiles p ON p.id = n.author_id
+        WHERE n.author_id != ?2 AND n.deleted_at IS NULL AND c.deleted_at IS NULL
+          AND julianday(n.created_at) >= julianday(?1)
+        UNION ALL
+        SELECT 'review', t.id, t.card_id, c.title, NULL, t.title, p.display_name, t.review_requested_by, t.review_requested_at
+        FROM tasks t JOIN cards c ON c.id = t.card_id
+        JOIN card_access a ON a.card_id = t.card_id AND a.user_id = ?2 AND a.role = 'pembimbing'
+        LEFT JOIN profiles p ON p.id = t.review_requested_by
+        WHERE t.review_requested_at IS NOT NULL AND t.review_requested_by != ?2
+          AND t.deleted_at IS NULL AND c.deleted_at IS NULL
+          AND julianday(t.review_requested_at) >= julianday(?1)
+        UNION ALL
+        SELECT 'selesai', t.id, t.card_id, c.title, NULL, t.title, p.display_name, t.done_by, t.done_at
+        FROM tasks t JOIN cards c ON c.id = t.card_id LEFT JOIN profiles p ON p.id = t.done_by
+        WHERE t.done_at IS NOT NULL AND t.done_by != ?2 AND t.deleted_at IS NULL AND c.deleted_at IS NULL
+          AND julianday(t.done_at) >= julianday(?1)
+        UNION ALL
+        SELECT 'berkas', f.id, f.card_id, c.title, f.kind, f.title, p.display_name, f.uploaded_by, f.created_at
+        FROM files f JOIN cards c ON c.id = f.card_id LEFT JOIN profiles p ON p.id = f.uploaded_by
+        WHERE f.uploaded_by != ?2 AND f.deleted_at IS NULL AND c.deleted_at IS NULL
+          AND julianday(f.created_at) >= julianday(?1)
+      )
+      ORDER BY julianday(at) DESC
+      LIMIT ?3
+    ''', [since, currentUserId, limit]);
+  }
+
   /// Lomba aktif di tim yang kuketuai yang masih punya tugas tanpa PJ
   /// (membagi tugas biasanya tugas ketua).
   Stream<Rows> watchUnassigned() => _watch('''

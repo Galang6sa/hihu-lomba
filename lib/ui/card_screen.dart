@@ -682,7 +682,9 @@ class _SummaryTab extends StatelessWidget {
                   child: Wrap(spacing: 6, runSpacing: 6, children: [
                     Tag(cardKindLabels[card['kind']] ?? 'Lomba', tone: kind.tone, icon: kind.icon),
                     Tag(cardStatusLabels[status] ?? '', tone: statusVisual(status).tone, icon: statusVisual(status).icon),
-                    if (card['team_name'] != null) Tag(card['team_name'] as String, icon: Icons.groups_rounded),
+                    if (card['team_name'] != null)
+                      Tag(card['team_name'] as String,
+                          leading: TeamAvatar(name: card['team_name'] as String?, logo: card['team_logo'] as String?, size: 18, radius: 9)),
                   ]),
                 ),
                 Appear(

@@ -8,7 +8,6 @@ import 'kit.dart';
 import 'mascot.dart';
 import 'parts.dart';
 import 'selection.dart';
-import 'theme.dart';
 import 'widgets.dart';
 
 /// Tab "Lomba": semua card dari semua tim dalam satu daftar.

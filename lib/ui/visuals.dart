@@ -37,7 +37,11 @@ Visual resultVisual(String? result) => switch (result) {
 
 String resultText(String? result, Object? rank) {
   final label = cardResultLabels[result] ?? 'Selesai';
-  if (result == 'juara' && rank != null) return 'Juara $rank';
+  if (result == 'juara') {
+    // Kolom result_rank bertipe INTEGER; nilai lama atau dari sumber lain bisa saja teks.
+    if (rank is num) return 'Juara ${rank.toInt()}';
+    if (rank is String && rank.trim().isNotEmpty) return 'Juara ${rank.trim()}';
+  }
   return label;
 }
 

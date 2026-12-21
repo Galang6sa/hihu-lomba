@@ -28,33 +28,82 @@ const _actionHints = {
   'gabung': 'Gabung tim atau lomba dengan kode',
 };
 
-/// Tab bar yang memanjang ke atas menjadi panel aksi (tombol + jadi ×).
-class ActionPanel extends StatelessWidget {
-  const ActionPanel({super.key, required this.onPick, required this.width});
+/// Isi panel tombol + di dalam wadah tab bar (lihat _MorphBar di home_shell.dart).
+/// Ubin muncul berurutan saat [visible] menjadi true, dan memudar bersama
+/// saat false (sebelum wadahnya menyusut).
+class ActionPanel extends StatefulWidget {
+  const ActionPanel({super.key, required this.onPick, required this.visible});
 
   final ValueChanged<String> onPick;
-  final double width;
+  final bool visible;
+
+  @override
+  State<ActionPanel> createState() => _ActionPanelState();
+}
+
+class _ActionPanelState extends State<ActionPanel> with SingleTickerProviderStateMixin {
+  late final AnimationController _c = AnimationController(
+    vsync: this,
+    duration: const Duration(milliseconds: 340),
+    reverseDuration: const Duration(milliseconds: 140),
+  );
+
+  @override
+  void initState() {
+    super.initState();
+    if (widget.visible) _c.forward();
+  }
+
+  @override
+  void didUpdateWidget(ActionPanel old) {
+    super.didUpdateWidget(old);
+    if (widget.visible != old.visible) widget.visible ? _c.forward() : _c.reverse();
+  }
+
+  @override
+  void dispose() {
+    _c.dispose();
+    super.dispose();
+  }
+
+  /// Ubin ke-[i]: masuk 20 ms setelah ubin sebelumnya, naik sedikit sambil muncul.
+  Widget _staggered(int i, Widget child) {
+    if (MediaQuery.disableAnimationsOf(context)) return child;
+    final start = (0.15 + i * 0.06).clamp(0.0, 0.7);
+    final anim = CurvedAnimation(parent: _c, curve: Interval(start, (start + 0.4).clamp(0.0, 1.0), curve: Curves.easeOutCubic));
+    return FadeTransition(
+      opacity: anim,
+      child: SlideTransition(position: Tween(begin: const Offset(0, 0.25), end: Offset.zero).animate(anim), child: child),
+    );
+  }
 
   @override
   Widget build(BuildContext context) {
     final hc = context.hc;
-    return Container(
-      width: width,
-      padding: const EdgeInsets.fromLTRB(10, 14, 10, 10),
-      decoration: BoxDecoration(color: hc.anchor, borderRadius: BorderRadius.circular(30)),
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(4, 8, 4, 6),
       child: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-        Padding(
-          padding: const EdgeInsets.fromLTRB(8, 0, 8, 10),
-          child: Text('Buat atau tambah', style: context.tt.labelLarge?.copyWith(color: hc.onAnchorMuted)),
+        _staggered(
+          0,
+          Padding(
+            padding: const EdgeInsets.fromLTRB(8, 0, 8, 10),
+            child: Text('Buat atau tambah', style: context.tt.labelLarge?.copyWith(color: hc.onAnchorMuted)),
+          ),
         ),
         for (var row = 0; row < actionPanelItems.length; row += 4)
           Padding(
             padding: const EdgeInsets.only(bottom: 4),
             child: Row(children: [
-              for (final item in actionPanelItems.skip(row).take(4))
-                Expanded(child: _Tile(id: item.$1, label: item.$2, icon: item.$3, onTap: () => onPick(item.$1))),
+              for (final (i, item) in actionPanelItems.indexed.skip(row).take(4))
+                Expanded(
+                  child: _staggered(
+                    i + 1,
+                    _Tile(id: item.$1, label: item.$2, icon: item.$3, onTap: () => widget.onPick(item.$1)),
+                  ),
+                ),
             ]),
           ),
+        Divider(height: 14, color: hc.onAnchor.withValues(alpha: 0.12)),
       ]),
     );
   }

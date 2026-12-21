@@ -8,6 +8,7 @@ import '../domain/labels.dart';
 import '../domain/schedule.dart';
 import '../domain/stages.dart';
 import '../update/update_check.dart';
+import 'activity_screen.dart';
 import 'flows.dart';
 import 'kit.dart';
 import 'lomba_files.dart';
@@ -52,7 +53,7 @@ class _TodayScreenState extends State<TodayScreen> {
     if (openCount == 1) {
       // Tugas terakhir beres: momen puncak dirayakan (Peak-End Rule).
       await showCelebration(context,
-          title: 'Semua beres!', message: 'Tidak ada tugas terbuka lagi untukmu. Mantap.', who: Cast.heksa);
+          title: 'Tugasmu habis', message: 'Semua tugas yang dibagi ke kamu sudah selesai.', who: Cast.heksa);
     } else {
       showMessage(context, 'Tugas selesai', actionLabel: 'Batal', onAction: () => taskRepo.setDone(id, false));
     }
@@ -217,12 +218,9 @@ class _Header extends StatelessWidget {
           onPressed: () => Navigator.push(context, MaterialPageRoute<void>(builder: (_) => const SearchScreen())),
         ),
         const SizedBox(width: 6),
-        CircleIconButton(
-          icon: Icons.calendar_month_rounded,
-          tooltip: 'Jadwal',
-          size: 44,
-          onPressed: () => openTimeline(context, title: 'Jadwalku'),
-        ),
+        // Lonceng menggantikan ikon jadwal; jadwal dibuka dari judul "Tahap
+        // sekarang" dan dari panel tombol +.
+        const ActivityBell(),
         const SizedBox(width: 12),
         const ProfileButton(),
       ]),
@@ -252,7 +250,6 @@ class _Hero extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final hc = context.hc;
-    final first = (name ?? '').trim().split(' ').first;
     final now = DateTime.now();
     final open = tasks.length;
     final overdue = tasks.where((t) {
@@ -267,35 +264,32 @@ class _Hero extends StatelessWidget {
     TextSpan hi(String s, [Color? color]) =>
         TextSpan(text: s, style: TextStyle(color: color ?? hc.onAnchor, fontWeight: FontWeight.w800));
 
-    final spans = <InlineSpan>[hi(first.isEmpty ? 'Hai! ' : 'Hai, $first! ')];
+    // Fakta paling mendesak dulu: jumlah tugas dan yang lewat tenggat, lalu
+    // tahap terdekat di baris sendiri. Tanpa sapaan supaya cepat dibaca.
+    final spans = <InlineSpan>[];
     if (open == 0 && next == null) {
       if (activeCount == 0) {
-        spans.addAll([plain('Belum ada '), hi('lomba yang berjalan', Brand.lime), plain('. Tambahkan lomba yang sedang diincar tim.')]);
+        spans.addAll([hi('Belum ada lomba berjalan.'), plain(' Tambah lomba lewat tombol +.')]);
       } else {
-        spans.addAll([
-          plain('Belum ada '),
-          hi('tugas untukmu', Brand.lime),
-          plain('. Bagi tugas di halaman lomba supaya muncul di sini.'),
-        ]);
+        spans.addAll([hi('Belum ada tugas untukmu.'), plain(' Tugas yang dibagi ke kamu muncul di sini.')]);
       }
     } else {
       if (open > 0) {
-        spans.addAll([plain('Kamu punya '), hi('$open tugas', Brand.lime)]);
+        spans.addAll([hi('$open tugas', Brand.lime), plain(' untukmu')]);
         if (overdue > 0) spans.addAll([plain(', '), hi('$overdue lewat tenggat', coral)]);
+        spans.add(plain('.'));
       } else {
-        spans.add(plain('Tugasmu sudah beres'));
+        spans.add(plain('Tugasmu sudah beres.'));
       }
       if (next != null && nextDue != null) {
         spans.addAll([
-          plain(open > 0 ? ', lalu ' : '. Berikutnya '),
-          hi(next['title'] as String? ?? 'tahap berikutnya'),
-          plain(' untuk '),
-          hi(next['card_title'] as String? ?? 'lomba'),
-          plain(' '),
+          plain('\n'),
+          hi(next['title'] as String? ?? 'Tahap berikutnya'),
+          plain(' · ${next['card_title'] as String? ?? 'lomba'}, '),
           hi(relativeDays(nextDue), nextDue.isBefore(now) ? coral : null),
+          plain('.'),
         ]);
       }
-      spans.add(plain('.'));
     }
 
     final Pose pose;
@@ -410,7 +404,12 @@ class _StageNow extends StatelessWidget {
         items.sort((a, b) => keyOf(a).compareTo(keyOf(b)));
         final shown = items.take(4).toList();
         return Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-          SectionTitle('Tahap sekarang', count: items.length),
+          SectionTitle(
+            'Tahap sekarang',
+            count: items.length,
+            action: 'Jadwal',
+            onAction: () => openTimeline(context, title: 'Jadwalku'),
+          ),
           FlatCard(
             padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 4),
             child: Column(children: [
@@ -562,7 +561,11 @@ class _Activity extends StatelessWidget {
       builder: (context, rows) {
         if (rows.isEmpty) return const SizedBox.shrink();
         return Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-          const SectionTitle('Aktivitas terbaru'),
+          SectionTitle(
+            'Aktivitas terbaru',
+            action: 'Semua',
+            onAction: () => Navigator.push(context, MaterialPageRoute<void>(builder: (_) => const ActivityScreen())),
+          ),
           FlatCard(
             padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 4),
             child: Column(children: [
