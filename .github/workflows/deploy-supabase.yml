@@ -57,8 +57,8 @@ jobs:
           done
       - run: supabase link --project-ref "$SUPABASE_PROJECT_REF"
       - name: Daftar migration yang akan diterapkan
-        run: supabase db push --remote --dry-run
-      - run: supabase db push --remote --yes
+        run: supabase db push --linked --dry-run
+      - run: supabase db push --linked --yes
       - name: Deploy semua Edge Function
         # kirim-notifikasi (push), hapus-akun, bersihkan-berkas. Login diperiksa
         # di dalam tiap function, jadi pemeriksaan JWT gateway dimatikan.
